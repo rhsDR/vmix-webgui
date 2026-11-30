@@ -1950,7 +1950,7 @@ function _tvAfviklingHTML() {
       <button class="grafik-btn-prw afv-grp-ny" style="padding:4px 10px;font-size:11px;border-radius:4px;">＋ Ny gruppe</button>
     </div>
     <div class="afv-pulje">
-      <div class="afv-pulje-head">GRAFIKKER${_afvClip && _afvClip.kind === 'item' ? ` <button class="grafik-btn-prw afv-pulje-paste" title="Indsæt kopieret grafik i GRAFIKKER">📋 Indsæt</button>` : ''}</div>
+      <div class="afv-pulje-head">GRAFIKKER</div>
       <div class="afv-item-list afv-pulje-list" id="afv-pulje">${puljeRows}</div>
     </div>
     <div id="afv-grupper">${grpHTML || '<div class="grafik-v2-empty">Ingen grupper endnu.</div>'}</div>`;
@@ -2292,8 +2292,6 @@ function _wireTvAfvikling(container) {
   container.querySelectorAll('.afv-grp-del').forEach(b => b.addEventListener('click', () => _afvDelGrp(b.dataset.grp)));
   container.querySelectorAll('.afv-grp-copy').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); _afvCopyGroup(b.dataset.grp); }));
   container.querySelectorAll('.afv-grp-paste').forEach(b => b.addEventListener('click', () => _afvPasteInto(b.dataset.grp)));
-  const puljePasteBtn = container.querySelector('.afv-pulje-paste');
-  if (puljePasteBtn) puljePasteBtn.addEventListener('click', _afvPasteIntoPulje);
   // Klik på en gruppe-header (ikke en knap) = markér GRUPPEN (mål for Ctrl+V + Ctrl+C kopierer hele gruppen).
   container.querySelectorAll('.afv-grp-head').forEach(h => h.addEventListener('click', e => {
     if (e.target.closest('button')) return;
