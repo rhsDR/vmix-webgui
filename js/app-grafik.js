@@ -1949,9 +1949,8 @@ function _tvAfviklingHTML() {
       AFVIKLING
       <button class="grafik-btn-prw afv-grp-ny" style="padding:4px 10px;font-size:11px;border-radius:4px;">＋ Ny gruppe</button>
     </div>
-    <div class="afv-hint">Klik = markér · <b>Ctrl/⌘-klik</b> + <b>Shift-klik</b> = vælg flere (træk flytter dem samlet) · Pil ↑/↓ flyt markør (<b>Shift+pil</b> = marker flere) · <b>Numpad +/−</b> = on air/af · dobbeltklik = køremåde + preview · <b>⧉ / Ctrl+C</b> kopiér · <b>Ctrl+V / 📋</b> indsæt · <b>træk</b> = flyt · Delete fjerner markeret</div>
     <div class="afv-pulje">
-      <div class="afv-pulje-head">GRAFIKKER <span class="afv-pulje-sub">· din liste · fyr direkte · ⧉/Ctrl+C+V = dublet her · træk ned i en gruppe = flyt</span>${_afvClip && _afvClip.kind === 'item' ? ` <button class="grafik-btn-prw afv-pulje-paste" title="Indsæt kopieret grafik i GRAFIKKER">📋 Indsæt</button>` : ''}</div>
+      <div class="afv-pulje-head">GRAFIKKER${_afvClip && _afvClip.kind === 'item' ? ` <button class="grafik-btn-prw afv-pulje-paste" title="Indsæt kopieret grafik i GRAFIKKER">📋 Indsæt</button>` : ''}</div>
       <div class="afv-item-list afv-pulje-list" id="afv-pulje">${puljeRows}</div>
     </div>
     <div id="afv-grupper">${grpHTML || '<div class="grafik-v2-empty">Ingen grupper endnu.</div>'}</div>`;
