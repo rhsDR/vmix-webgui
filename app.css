@@ -1585,6 +1585,11 @@
     .afv-edit-sidelbl { font-size: 13px; font-weight: 600; color: #aaa; letter-spacing: .5px; padding-top: 9px; min-width: 56px; }
     .afv-edit-bar { display: flex; gap: 8px; align-items: center; }
     .afv-edit-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+    /* SUBS-fanens rettelse genbruger afviklingens rettefelt (.afv-item-edit) — samme udseende. */
+    .sub-row.editing { flex-wrap: wrap; }
+    .sub-row .afv-item-edit { padding-left: 0; }
+    .sub-edit-bar { justify-content: flex-end; }
+    .sub-edit-bar .btn-sm.save { margin-left: 0; }
     .afv-edit-row .afv-edit-sidevalg { align-self: flex-start; }
     .afv-item-edit > .sub-fri { align-self: flex-start; }
     /* Fast knapbredde: usynlig "bredeste tekst" + aktuel tekst i samme grid-celle → knappen skifter aldrig størrelse. */

@@ -95,6 +95,22 @@ function _subRowDbl(row, obj, openBuf, isDirty, save, rerender) {
   });
 }
 
+// Rettelse i SUBS ser ud som afviklingens rettefelt: navnelinjen (det gemte) øverst, derunder felterne
+// side om side (hvert "som skrevet"-flueben UNDER sit felt, kun TV) og nederst RYD + GEM.
+function _subHeadHTML(num, navn, titel, side) {
+  const has = navn || titel;
+  return `<span class="sub-num">${num}</span>
+      <span class="sub-text ${has ? '' : 'empty'}">${has
+        ? `<span class="sub-navn">${esc(navn)}</span><span class="sub-titel">${esc(titel)}</span>` : '—'}</span>
+      <span class="sub-side-tag" title="Side" style="font-size:11px;font-weight:600;letter-spacing:1px;color:#93c5fd;background:#15243a;border:1px solid #2d4a6a;border-radius:4px;padding:2px 8px;flex-shrink:0;">${(side || 'venstre') === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>`;
+}
+function _subSideSelect(id, side) {
+  return `<select class="form-input afv-edit-sidevalg" id="${id}" title="Hvilken side grafikken vises i">
+            <option value="venstre"${(side || 'venstre') === 'venstre' ? ' selected' : ''}>Venstre side</option>
+            <option value="hojre"${(side || 'venstre') === 'hojre' ? ' selected' : ''}>Højre side</option>
+          </select>`;
+}
+
 function buildSubRow(i) {
   const s   = subs[i];
   const row = document.createElement('div');
@@ -102,23 +118,26 @@ function buildSubRow(i) {
   row.className = 'sub-row';
 
   if (s.editMode) {
+    row.classList.add('editing');
+    const tv = _subFriTV();
     row.innerHTML = `
-      <span class="sub-num">${i + 1}</span>
-      <div class="sub-edit-fields">
-        <input class="form-input navn-input"  id="sn-${i}" value="${esc(s.buf.navn)}"  placeholder="Navn">
-        <input class="form-input titel-input" id="st-${i}" value="${esc(s.buf.titel)}" placeholder="Titel">
-        <select class="form-input" id="ss-${i}" title="Hvilken side grafikken vises i">
-          <option value="venstre"${(s.buf.side || 'venstre') === 'venstre' ? ' selected' : ''}>Venstre side</option>
-          <option value="hojre"${(s.buf.side || 'venstre') === 'hojre' ? ' selected' : ''}>Højre side</option>
-        </select>
-        ${_subFriTV() ? `<div class="sub-fri-row">
-          <label class="sub-fri" title="Vis navnet præcis som skrevet (ellers VERSALER)"><input type="checkbox" id="snf-${i}"${s.buf.navn_fri ? ' checked' : ''}> Navn som skrevet</label>
-          <label class="sub-fri" title="Vis titlen præcis som skrevet (ellers VERSALER)"><input type="checkbox" id="stf-${i}"${s.buf.titel_fri ? ' checked' : ''}> Titel som skrevet</label>
-        </div>` : ''}
-      </div>
-      <div class="sub-actions">
-        <button class="btn-sm save"   id="sg-${i}" title="Gem (dobbeltklik på rækken lukker og gemmer også)">GEM</button>
-        <button class="btn-sm reset"  id="sr-${i}">RYD</button>
+      ${_subHeadHTML(i + 1, s.navn, s.titel, s.side)}
+      <div class="afv-item-edit sub-edit">
+        <div class="afv-edit-row">
+          <div class="afv-edit-col">
+            <input class="form-input navn-input" id="sn-${i}" value="${esc(s.buf.navn)}" placeholder="Navn">
+            ${tv ? `<label class="sub-fri" title="Vis navnet præcis som skrevet (ellers VERSALER)"><input type="checkbox" id="snf-${i}"${s.buf.navn_fri ? ' checked' : ''}> Som skrevet</label>` : ''}
+          </div>
+          <div class="afv-edit-col">
+            <input class="form-input titel-input" id="st-${i}" value="${esc(s.buf.titel)}" placeholder="Titel">
+            ${tv ? `<label class="sub-fri" title="Vis titlen præcis som skrevet (ellers VERSALER)"><input type="checkbox" id="stf-${i}"${s.buf.titel_fri ? ' checked' : ''}> Som skrevet</label>` : ''}
+          </div>
+          ${_subSideSelect('ss-' + i, s.buf.side)}
+        </div>
+        <div class="afv-edit-bar sub-edit-bar">
+          <button class="btn-sm reset" id="sr-${i}">RYD</button>
+          <button class="btn-sm save"  id="sg-${i}" title="Gem (dobbeltklik på rækken lukker og gemmer også)">GEM</button>
+        </div>
       </div>`;
     row.querySelector('#sn-' + i).addEventListener('input',  e => { s.buf.navn  = e.target.value; });
     row.querySelector('#st-' + i).addEventListener('input',  e => { s.buf.titel = e.target.value; });
@@ -190,23 +209,23 @@ function buildVmixCallRow(i) {
   }
 
   if (c.editMode) {
+    row.classList.add('editing');
     row.innerHTML = `
-      <span class="sub-num">${i + 1}</span>
-      <div class="sub-edit-fields">
-        <input class="form-input navn-input"  id="vcn-${i}" value="${esc(c.buf.navn)}"  placeholder="Navn">
-        <input class="form-input titel-input" id="vct-${i}" value="${esc(c.buf.titel)}" placeholder="Titel">
-        <div style="display:flex;gap:6px;align-items:center;">
-          <input class="form-input" id="vcl-${i}" value="${esc(c.buf.link)}" placeholder="vMix Call Link" style="flex:1;">
+      ${_subHeadHTML(i + 1, c.navn, c.titel, c.side)}
+      <div class="afv-item-edit sub-edit">
+        <div class="afv-edit-row">
+          <div class="afv-edit-col"><input class="form-input navn-input" id="vcn-${i}" value="${esc(c.buf.navn)}" placeholder="Navn"></div>
+          <div class="afv-edit-col"><input class="form-input titel-input" id="vct-${i}" value="${esc(c.buf.titel)}" placeholder="Titel"></div>
+          ${_subSideSelect('vcs-' + i, c.buf.side)}
+        </div>
+        <div class="afv-edit-row">
+          <input class="form-input" id="vcl-${i}" value="${esc(c.buf.link)}" placeholder="vMix Call Link">
           <button class="copy-btn icon-btn" id="vccp-${i}" title="Kopiér link">⎘</button>
         </div>
-        <select class="form-input" id="vcs-${i}" title="Hvilken side grafikken vises i">
-          <option value="venstre"${(c.buf.side || 'venstre') === 'venstre' ? ' selected' : ''}>Venstre side</option>
-          <option value="hojre"${(c.buf.side || 'venstre') === 'hojre' ? ' selected' : ''}>Højre side</option>
-        </select>
-      </div>
-      <div class="sub-actions">
-        <button class="btn-sm save"   id="vcg-${i}" title="Gem (dobbeltklik på rækken lukker og gemmer også)">GEM</button>
-        <button class="btn-sm reset"  id="vcr-${i}">RYD</button>
+        <div class="afv-edit-bar sub-edit-bar">
+          <button class="btn-sm reset" id="vcr-${i}">RYD</button>
+          <button class="btn-sm save"  id="vcg-${i}" title="Gem (dobbeltklik på rækken lukker og gemmer også)">GEM</button>
+        </div>
       </div>`;
     row.querySelector('#vcn-'  + i).addEventListener('input', e => { c.buf.navn  = e.target.value; });
     row.querySelector('#vct-'  + i).addEventListener('input', e => { c.buf.titel = e.target.value; });
