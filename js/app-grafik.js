@@ -1389,10 +1389,6 @@ async function _tvLoadPreview(url, container, mode, slot) {
   f.dataset.prvLoaded = url; // husk hvilken grafik der er indlæst → PRW UD kan spille ren ud-animation
 }
 
-// Preview-afviklingens tilstand: hvilken info "boks.side" vises i PREVIEW-vinduet nu ('' = ingen). Rent
-// preview — uafhængigt af on-air (_info_slot/info_live). Bruges af INFO PRW-step-knappen.
-let _infoPrvSlot = '';
-
 // Glat preview-step: er info-grafikken ALLEREDE indlæst i preview-iframen (persisterer på tværs af
 // re-render) → kald dens runAnimationIN(slot)/runAnimationOUT() direkte (tekst-skift uden reload, som
 // on-air). Ellers kold-indlæs via _tvLoadPreview.
@@ -1412,177 +1408,106 @@ function _tvLoadPreviewStep(url, container, mode, slot) {
   _tvLoadPreview(url, container, mode, slot);
 }
 
+// TV: projektets egne (indlejrede) grafikker som rækker {cat,trig,name,color,prv}. Bruges af ALLE AF og Companion.
+function _tvCustomRows() {
+  const pid = aktivProjektId;
+  const VALID_CAT = new Set(['sub', 'info', 'ticker', 'credit', 'custom']);
+  return (customGrafik || []).filter(cg => cg.overlay_mode === 'embed').map(cg => ({
+    cat: VALID_CAT.has(cg.kategori) ? cg.kategori : 'custom',
+    trig: cg.trigger_key, name: cg.label,
+    color: cg.color || '#888888', prv: cg.file_url + '?p=' + encodeURIComponent(pid) + '&preview=1'
+  }));
+}
+
+// COMPANION (HTTP POST) — links til hver sub, hver info-boks, hver egen grafik og hver makro.
+// Vises under GRAFIK SETUP → COMPANION (TV). /api/trigger kører både enkelt-keys og hele makroer (?macro=).
+function _tvCompanionHTML() {
+  const origin = window.location.origin, pid = aktivProjektId;
+  const allItems = _tvCustomRows();
+  const catItems = cat => allItems.filter(r => r.cat === cat);
+  if (!_companionToken) return '<div style="color:#999;font-size:14px;padding:4px 0">Henter token… genindlæs panelet hvis links mangler.</div>';
+  const T = qs => `${origin}/api/trigger/${pid}?token=${_companionToken}&${qs}`;
+  const row = (lbl, url, color) => `<div class="grafik-companion-row">
+      <span class="grafik-companion-lbl"${color ? ` style="color:${color}"` : ''}>${esc(lbl)}</span>
+      <span class="grafik-companion-url" title="${url}">${url}</span>
+      <button class="copy-btn icon-btn" data-copy="${url}">⎘</button>
+    </div>`;
+  let html = '';
+  // SUBS — ét PÅ-link pr. aktiv sub-plads + ét SUB AF (kræver en sub-grafik).
+  const subGfx = catItems('sub')[0];
+  if (subGfx) {
+    const _subArr = (typeof subs !== 'undefined' ? subs : []);
+    const _tvSubsList = (typeof tvSubs !== 'undefined' && tvSubs.length) ? tvSubs.slice().sort((a, b) => a - b) : Array.from({ length: 15 }, (_, i) => i + 1);
+    html += '<div class="grafik-companion-subhead">SUBS</div>';
+    for (const s of _tvSubsList) {
+      const nv = (_subArr[s - 1] && (_subArr[s - 1].navn || '').trim()) ? ': ' + _subArr[s - 1].navn : '';
+      html += row('Sub ' + s + nv, T(`key=${encodeURIComponent(subGfx.trig)}&value=in&slot=${s}`), subGfx.color);
+    }
+    html += row('SUB AF', T(`key=${encodeURIComponent(subGfx.trig)}&value=out`), subGfx.color);
+  }
+  // INFO — ét step-link pr. udfyldt boks (side 1 → 2 → … → ud) + ét INFO AF.
+  const infoGfx = catItems('info')[0];
+  if (infoGfx) {
+    const bokse = (typeof infoBokse !== 'undefined' ? infoBokse : [])
+      .map((b, i) => ({ slot: i + 1, overskrift: b.overskrift || '', indhold: b.indhold || '' }))
+      .filter(b => b.overskrift.trim() || b.indhold.trim());
+    if (bokse.length) {
+      html += `<div class="grafik-companion-subhead" style="margin-top:${html ? '10px' : '0'}">INFO</div>`;
+      html += bokse.map(b => row('Info ' + b.slot + (b.overskrift ? ': ' + b.overskrift : '') + ' ▶',
+        T(`key=${encodeURIComponent(infoGfx.trig)}&value=step&slot=${b.slot}`), infoGfx.color)).join('');
+      html += row('INFO AF', T(`key=${encodeURIComponent(infoGfx.trig)}&value=out`), infoGfx.color);
+    }
+  }
+  // EGNE GRAFIK — øvrige grafikker PÅ/AF.
+  const egne = allItems.filter(it => it.cat !== 'sub' && it.cat !== 'info');
+  if (egne.length) {
+    html += `<div class="grafik-companion-subhead" style="margin-top:${html ? '10px' : '0'}">EGNE GRAFIK</div>`;
+    html += egne.map(it => row(it.name.toUpperCase() + ' PÅ', T(`key=${encodeURIComponent(it.trig)}&value=in`), it.color)
+                         + row(it.name.toUpperCase() + ' AF', T(`key=${encodeURIComponent(it.trig)}&value=out`), it.color)).join('');
+  }
+  // MAKROER — hele makroen via ?macro=; sub/info-IN-trin uden fast plads får &slot= (udfyld i Companion).
+  if ((typeof makroer !== 'undefined' ? makroer : []).length) {
+    html += `<div class="grafik-companion-subhead" style="margin-top:${html ? '10px' : '0'}">MAKROER</div>`;
+    html += makroer.map(m => {
+      const hasSlot = (m.handlinger || []).some(h => (_isTvSubTrigger(h.key) || _isTvInfoTrigger(h.key)) && h.value !== 'out');
+      return row(m.label.toUpperCase(), hasSlot ? T(`macro=${m.id}&slot=`) : T(`macro=${m.id}`), m.farve || '#4a9eff');
+    }).join('');
+  }
+  return html || '<div style="color:#999;font-size:14px;padding:4px 0">Ingen grafik/makroer at trigge endnu.</div>';
+}
+
+// GRAFIK SETUP → MAKROER / COMPANION (kun TV). Tegnes når underfanen åbnes, og igen ved hver renderGrafik
+// mens GRAFIK SETUP er åben (fx efter oprettet/rettet/slettet makro).
+function renderTvMakroerSetup() {
+  const el = document.getElementById('tvMakroerSetup');
+  if (!el || typeof projektType === 'undefined' || projektType !== 'tv') return;
+  el.innerHTML = _tvMacroerHTML();
+  _wireTvMacroer(el);
+}
+function renderTvCompanionSetup() {
+  const el = document.getElementById('tvCompanionSetup');
+  if (!el || typeof projektType === 'undefined' || projektType !== 'tv') return;
+  el.innerHTML = `<div class="grafik-section-head" style="margin:2px 0 8px;">COMPANION (HTTP POST)</div>
+    <div class="grafik-companion-section" style="border:none;padding:0;">${_tvCompanionHTML()}</div>`;
+  el.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.copy)));
+}
+function _renderTvSetupPanes() {
+  if (!document.getElementById('tab-grafik-ops')?.classList.contains('active')) return;
+  renderTvMakroerSetup();
+  renderTvCompanionSetup();
+}
+
+// TV: topfanen AFVIKLING (tidl. GRAFIK) viser rundownen direkte — ingen underfaner. Højre side: PREVIEW +
+// ON AIR-vinduer. Makroer og Companion-links ligger under GRAFIK SETUP. Kampdag bruger renderGrafik (urørt).
 function renderGrafikTV(container) {
   container = container || document.getElementById('grafikList');
   if (!container) return;
   const origin = window.location.origin;
   const pid = aktivProjektId;
+  grafiktActiveSubTab = 'afvikling';   // tastatur-afviklingen kræver denne værdi
+  const allItems = _tvCustomRows();
 
-  // Type-faner: sub/info/ticker/credit. 'custom' er IKKE længere en egen fane — custom-grafik optræder i
-  // Afvikling-rundownen. MACROER + AFVIKLING er selvstændige faner (tilføjes i subTabsHTML nedenfor).
-  const CATS = [['sub', 'SUB'], ['info', 'INFO'], ['ticker', 'TICKER'], ['credit', 'CREDIT']];
-  const CAT_COLOR = { sub: '#4a9eff', info: '#00b894', ticker: '#aa66ff', credit: '#ffcc44', custom: '#888888' };
-  const VALID_CAT = new Set(['sub', 'info', 'ticker', 'credit', 'custom']);
-
-  // Custom-grafik (indlejret) grupperet efter kategori (sub/info/ticker/credit/custom).
-  const customRows = (customGrafik || []).filter(cg => cg.overlay_mode === 'embed').map(cg => ({
-    cat: VALID_CAT.has(cg.kategori) ? cg.kategori : 'custom',
-    trig: cg.trigger_key, name: cg.label, sub: 'Indlejret · ' + cg.trigger_key,
-    color: cg.color || '#888888', prv: cg.file_url + '?p=' + encodeURIComponent(pid) + '&preview=1'
-  }));
-  // KUN projekt-specifikke grafikker (lavet til projektet) vises — grupperet efter den
-  // kategori/datakilde de er parret med (sub/info/ticker/credit/custom). Indbyggede
-  // subs/ticker/credits + info-bokse vises IKKE her; de er datakilder som en projekt-grafik
-  // parres med (via Kategori-valget). Er intet parret, står kategorien tom ("klar").
-  const catItems = cat => customRows.filter(r => r.cat === cat);
-  const allItems = customRows.slice();
-  const _isLive = it => (grafiktState[it.trig] || 'out') !== 'out';
-
-  // Faner: AFVIKLING (først) · SUB · INFO · TICKER · CREDIT · MACROER.
-  const tabs = CATS.map(([id, label]) => ({ id, label }));
-
-  let active = grafiktActiveSubTab;
-  const validIds = new Set([...tabs.map(t => t.id), 'afvikling', 'macroer']);
-  if (!validIds.has(active)) active = 'afvikling';   // Afvikling er standard-fane
-  grafiktActiveSubTab = active;
-  const isAfv = active === 'afvikling';
-  const isMacroer = active === 'macroer';
-
-  const typeTabsHTML = tabs.map(t => {
-    const live = catItems(t.id).some(_isLive);
-    const dot = live ? '<span class="grafik-v2-onair"></span>' : '';
-    return `<button class="grafik-v2-tab${active === t.id ? ' active' : ''}" data-gtab="${t.id}" style="--tab-color:${CAT_COLOR[t.id]}">${esc(t.label)}${dot}</button>`;
-  }).join('');
-  const subTabsHTML =
-    `<button class="grafik-v2-tab${isAfv ? ' active' : ''}" data-gtab="afvikling" style="--tab-color:#ff8c00">AFVIKLING</button>`
-    + typeTabsHTML
-    + `<button class="grafik-v2-tab${isMacroer ? ' active' : ''}" data-gtab="macroer" style="--tab-color:#888888">MACROER</button>`;
-
-  // Kampdag-stil række med ＋(makro)/PRW/< OUT/> IN for info/ticker/credit/custom.
-  const rowHTML = it => {
-    const live = _isLive(it);
-    return `<div class="grafik-block" style="--g-color:${it.color}">
-      <div class="grafik-block-info">
-        <span class="grafik-block-name">${esc(it.name)}</span>
-        ${it.sub ? `<span class="grafik-block-sub">${esc(it.sub)}</span>` : ''}
-      </div>
-      <div class="grafik-block-actions">
-        <button class="grafik-btn-prw tv-makro-add" data-mk-trig="${esc(it.trig)}" title="Opret makro">＋</button>
-        <button class="grafik-btn-prw tv-prw" data-prw-url="${it.prv}" title="Preview ind">PRW</button>
-        <button class="grafik-btn-prw tv-prw-out" data-prw-url="${it.prv}" title="Preview ud">PRW UD</button>
-        <button class="grafik-btn-out" data-trig="${esc(it.trig)}" data-val="out"${!live ? ' disabled' : ''}>&lt; OUT</button>
-        <button class="grafik-btn-in" data-trig="${esc(it.trig)}" data-val="in"${live ? ' disabled' : ''}>&gt; IN</button>
-      </div>
-    </div>`;
-  };
-
-  // SUB afvikles PRÆCIS som kampdag: liste af projektets subs (nr + navn/titel) med PRW / < OUT / > IN.
-  // Alle rækker deler projektets egen sub-grafik (første custom-grafik i kategori 'sub'); > IN sætter
-  // active_sub FØR grafikken trigges, så den henter /api/vmix og viser den valgte sub. Gen-tryk på en
-  // anden sub mens live = rent tekst-skift (grafikken re-fetcher på 'in', 'in'-klassen er allerede sat).
-  const _tvSubListHTML = () => {
-    const subGfx = catItems('sub');
-    if (!subGfx.length) return '<div class="grafik-v2-empty">Ingen sub-grafik endnu. Opret én via agenten eller en skabelon med <b>DATAKILDE = Subs</b> — så afvikles den her som i kampdag.</div>';
-    const gfx = subGfx[0];
-    const trig = gfx.trig;
-    const curSlot = (typeof activeSubSlot !== 'undefined' ? activeSubSlot : 0);
-    const trigLive = (grafiktState[trig] || 'out') !== 'out';
-    // KUN subs (plads 1-15). vMix Calls er ikke længere subs i TV — de er rå link-felter i SUBS-fanen.
-    const rows = (typeof subs !== 'undefined' ? subs : [])
-      .map((s, i) => ({ slot: i + 1, disp: String(i + 1), navn: s.navn || '', titel: s.titel || '', side: s.side || 'venstre' }))
-      .filter(s => s.navn.trim() || s.titel.trim());
-    if (!rows.length) return '<div class="grafik-v2-empty">Ingen subs — udfyld i SUBS-fanen.</div>';
-    return rows.map(s => {
-      const slotAct = trigLive && String(curSlot) === String(s.slot);
-      const subMakro = (typeof makroer !== 'undefined' ? makroer : []).find(m =>
-        m.handlinger?.some(h => h.key === trig && String(h.slot) === String(s.slot)));
-      const makroBtn = subMakro
-        ? `<button class="${(subMakro.handlinger || []).some(h => h.key !== 'wait' && h.key !== 'alle_af' && h.value !== 'out') ? 'grafik-btn-in' : 'grafik-btn-out'} makro-sub-fire-btn" data-makro-id="${subMakro.id}" title="${esc(subMakro.label)}">▶</button>`
-        : `<button class="grafik-btn-prw tv-sub-makro-add" data-mk-trig="${esc(trig)}" data-slot="${s.slot}" title="Opret makro for denne sub">＋</button>`;
-      return `<div class="grafik-block" style="--g-color:var(--blue)">
-        <span class="grafik-block-num">${s.disp}</span>
-        <div class="grafik-block-info">
-          <span class="grafik-block-name${!s.navn ? ' muted' : ''}">${esc(s.navn || '—')}</span>
-          ${s.titel ? `<span class="grafik-block-sub">${esc(s.titel)}</span>` : ''}
-        </div>
-        <span class="tv-sub-side-tag" title="Hvilken side grafikken vises i" style="font-size:9px;font-weight:600;letter-spacing:1px;color:#93c5fd;background:#15243a;border:1px solid #2d4a6a;border-radius:4px;padding:2px 7px;flex-shrink:0;">${s.side === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>
-        <div class="grafik-block-actions">
-          ${makroBtn}
-          <button class="grafik-btn-prw tv-prw" data-prw-url="${gfx.prv}" data-prw-slot="${s.slot}" title="Preview ind">PRW</button>
-          <button class="grafik-btn-prw tv-prw-out" data-prw-url="${gfx.prv}" data-prw-slot="${s.slot}" title="Preview ud">PRW UD</button>
-          <button class="grafik-btn-out" data-trig="${esc(trig)}" data-val="out"${!slotAct ? ' disabled' : ''}>&lt; OUT</button>
-          <button class="grafik-btn-in${slotAct ? ' on' : ''} tv-sub-slot-in" data-trig="${esc(trig)}" data-slot="${s.slot}">&gt; IN</button>
-        </div>
-      </div>`;
-    }).join('');
-  };
-
-  // INFO afvikles som SUB: liste af projektets info-bokse (nr + overskrift) med PRW / < OUT / > IN.
-  // Alle rækker deler projektets egen info-grafik (første custom-grafik i kategori 'info'); > IN sender
-  // boks-nummeret MED triggeren (slot), så grafikken viser netop den boks (fraCache(slot)). Skift mellem
-  // bokse mens live = rent tekst-skift i grafikken.
-  const _tvInfoListHTML = () => {
-    const infoGfx = catItems('info');
-    if (!infoGfx.length) return '<div class="grafik-v2-empty">Ingen info-grafik endnu. Opret én via agenten eller en skabelon med <b>DATAKILDE = Info</b>.</div>';
-    const gfx = infoGfx[0];
-    const trig = gfx.trig;
-    const trigLive = (grafiktState[trig] || 'out') !== 'out';
-    const curSlot = grafiktState['_info_slot'] || 0;
-    const boxes = (typeof infoBokse !== 'undefined' ? infoBokse : [])
-      .map((b, i) => ({ slot: i + 1, overskrift: b.overskrift || '', indhold: b.indhold || '',
-        sider: (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''] }))
-      .filter(b => b.overskrift.trim() || b.indhold.trim());
-    if (!boxes.length) return '<div class="grafik-v2-empty">Ingen info-bokse — skriv i INFO-fanen.</div>';
-    // curSlot kan være "boks" (side 1) eller "boks.side" (fx "1.2"). Split for at vide hvilken side der er live.
-    const [curBox, curPageRaw] = String(curSlot).split('.');
-    const curPage = parseInt(curPageRaw || '1', 10) || 1;
-    // PREVIEW-afviklingens tilstand (uafhængig af on-air): hvilken boks.side vises i preview-vinduet nu.
-    const [prvBox, prvPageRaw] = String(_infoPrvSlot).split('.');
-    const prvPage = parseInt(prvPageRaw || '1', 10) || 1;
-    return boxes.map(b => {
-      const boxLive = trigLive && String(curBox) === String(b.slot);
-      // Kun side 1-kontroller + ÉT-TRYKS-TRIN (step). Side 2/3 vælges ikke manuelt — step walker dem selv.
-      const pages = b.sider.map((s, i) => ({ n: i + 1, text: s || '' })).filter(p => p.n === 1 || p.text.trim());
-      // ÉT-TRYKS-TRIN på den grønne IN-knap: hvert tryk går til NÆSTE trin (af → IN/side 1 → side 2 → …
-      // → ud → forfra). Labelen skifter og viser næste trin. Ingen separat side-knap.
-      const totalPages = pages.length;
-      let stepVal, stepSlot, stepLbl;
-      if (!boxLive) { stepVal = 'in'; stepSlot = String(b.slot); stepLbl = '▶ IN'; }
-      else if (curPage < totalPages) { stepVal = 'in'; stepSlot = `${b.slot}.${curPage + 1}`; stepLbl = '▶ Side ' + (curPage + 1); }
-      else { stepVal = 'out'; stepSlot = ''; stepLbl = '▶ Ud'; }
-      // PRW-knappen er SAMME ét-tryks-afvikling, bare i PREVIEW-vinduet: PRW → PRW 2 → … → PRW UD → forfra.
-      const prvLive = _infoPrvSlot && String(prvBox) === String(b.slot);
-      let prwVal, prwSlot, prwLbl;
-      if (!prvLive) { prwVal = 'in'; prwSlot = String(b.slot); prwLbl = 'PRW'; }
-      else if (prvPage < totalPages) { prwVal = 'in'; prwSlot = `${b.slot}.${prvPage + 1}`; prwLbl = 'PRW ' + (prvPage + 1); }
-      else { prwVal = 'out'; prwSlot = ''; prwLbl = 'PRW UD'; }
-      return `<div class="grafik-block" style="--g-color:${gfx.color}">
-        <span class="grafik-block-num">${b.slot}</span>
-        <div class="grafik-block-info">
-          <span class="grafik-block-name${!b.overskrift ? ' muted' : ''}">${esc(b.overskrift || '(uden overskrift)')}${pages.length > 1 ? ` <span style="color:#888;font-size:10px;font-weight:600;">· ${pages.length} sider</span>` : ''}</span>
-          ${b.indhold ? `<span class="grafik-block-sub">${esc(b.indhold.split('\n')[0])}</span>` : ''}
-        </div>
-        <div class="grafik-block-actions">
-          <button class="grafik-btn-prw${prvLive ? ' active' : ''} tv-info-prw-step" data-prw-url="${gfx.prv}" data-prw-val="${prwVal}" data-prw-slot="${prwSlot}" data-box="${b.slot}" title="Ét tryk = næste trin i PREVIEW (PRW → side 2 → … → PRW UD)">${prwLbl}</button>
-          <button class="grafik-btn-out" data-trig="${esc(trig)}" data-val="out"${!boxLive ? ' disabled' : ''}>&lt; OUT</button>
-          <button class="grafik-btn-in${boxLive ? ' on' : ''} tv-info-step" data-trig="${esc(trig)}" data-step-val="${stepVal}" data-step-slot="${stepSlot}" title="Ét tryk = næste trin (IN → side 2 → … → ud)">${stepLbl}</button>
-        </div>
-      </div>`;
-    }).join('');
-  };
-
-  let contentHTML;
-  if (isAfv) {
-    contentHTML = _tvAfviklingHTML();
-  } else if (isMacroer) {
-    contentHTML = _tvMacroerHTML();
-  } else if (active === 'sub') {
-    contentHTML = _tvSubListHTML();
-  } else if (active === 'info') {
-    contentHTML = _tvInfoListHTML();
-  } else {
-    contentHTML = catItems(active).map(rowHTML).join('') || '<div class="grafik-v2-empty">Ingen grafik i denne kategori.</div>';
-  }
+  const contentHTML = _tvAfviklingHTML();
 
   const onairBlock = (title, url) => `
     <div style="margin-top:10px;">
@@ -1593,70 +1518,6 @@ function renderGrafikTV(container) {
         <button class="copy-btn icon-btn" data-copy="${url}">⎘</button>
       </div>
     </div>`;
-  // COMPANION (HTTP POST) — links til hver sub, hver egen-grafik og hver makro (som kampdag).
-  // Standard i ALLE projekter. /api/trigger kører både enkelt-keys og hele makroer (?macro=).
-  const _tvCompanionHTML = () => {
-    if (!_companionToken) return '<div style="color:#666;font-size:11px;padding:4px 0">Henter token… genindlæs panelet hvis links mangler.</div>';
-    const T = qs => `${origin}/api/trigger/${pid}?token=${_companionToken}&${qs}`;
-    const row = (lbl, url, color) => `<div class="grafik-companion-row">
-      <span class="grafik-companion-lbl"${color ? ` style="color:${color}"` : ''}>${esc(lbl)}</span>
-      <span class="grafik-companion-url" title="${url}">${url}</span>
-      <button class="copy-btn icon-btn" data-copy="${url}">⎘</button>
-    </div>`;
-    let html = '';
-    // SUBS — hver plads sætter active_sub + trigger projektets sub-grafik (kræver en sub-grafik).
-    const subGfx = catItems('sub')[0];
-    if (subGfx) {
-      // Ét PÅ-link PR. AKTIV sub-plads ("Sub N") + ét enkelt SUB AF. Dynamisk antal (tvSubs), ubegrænset.
-      // Companion-knapper kan forhåndstildeles — udfyld navn/titel i SUBS-fanen bagefter. (vMix Calls er ikke subs i TV.)
-      const _subArr = (typeof subs !== 'undefined' ? subs : []);
-      const _tvSubsList = (typeof tvSubs !== 'undefined' && tvSubs.length) ? tvSubs.slice().sort((a, b) => a - b) : Array.from({ length: 15 }, (_, i) => i + 1);
-      html += '<div class="grafik-companion-subhead">SUBS</div>';
-      for (const s of _tvSubsList) {
-        const nv = (_subArr[s - 1] && (_subArr[s - 1].navn || '').trim()) ? ': ' + _subArr[s - 1].navn : '';
-        html += row('Sub ' + s + nv, T(`key=${encodeURIComponent(subGfx.trig)}&value=in&slot=${s}`), subGfx.color);
-      }
-      html += row('SUB AF', T(`key=${encodeURIComponent(subGfx.trig)}&value=out`), subGfx.color);
-    }
-    // INFO — ét PÅ-link pr. udfyldt info-boks (trigger info-grafikken med boksens plads) + ét enkelt INFO AF.
-    // Præcis som SUBS; info-grafikken vises derfor IKKE under EGNE GRAFIK.
-    const infoGfx = catItems('info')[0];
-    if (infoGfx) {
-      const bokse = (typeof infoBokse !== 'undefined' ? infoBokse : [])
-        .map((b, i) => ({ slot: i + 1, overskrift: b.overskrift || '', indhold: b.indhold || '',
-          sider: (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''] }))
-        .filter(b => b.overskrift.trim() || b.indhold.trim());
-      if (bokse.length) {
-        html += `<div class="grafik-companion-subhead" style="margin-top:${html ? '10px' : '0'}">INFO</div>`;
-        // ÉT step-link pr. boks (ikke pr. side): ét tryk = næste trin (side 1 → 2 → … → ud → forfra).
-        // Companion walker selv siderne, så side 2/3 har ikke egne links.
-        html += bokse.map(b => {
-          const lbl = 'Info ' + b.slot + (b.overskrift ? ': ' + b.overskrift : '') + ' ▶';
-          return row(lbl, T(`key=${encodeURIComponent(infoGfx.trig)}&value=step&slot=${b.slot}`), infoGfx.color);
-        }).join('');
-        html += row('INFO AF', T(`key=${encodeURIComponent(infoGfx.trig)}&value=out`), infoGfx.color);
-      }
-    }
-    // EGNE GRAFIK — øvrige grafikker (sub + info har egne sektioner ovenfor) PÅ/AF.
-    const egne = allItems.filter(it => it.cat !== 'sub' && it.cat !== 'info');
-    if (egne.length) {
-      html += `<div class="grafik-companion-subhead" style="margin-top:${html ? '10px' : '0'}">EGNE GRAFIK</div>`;
-      html += egne.map(it => row(it.name.toUpperCase() + ' PÅ', T(`key=${encodeURIComponent(it.trig)}&value=in`), it.color)
-                           + row(it.name.toUpperCase() + ' AF', T(`key=${encodeURIComponent(it.trig)}&value=out`), it.color)).join('');
-    }
-    // MAKROER — hele makroen via ?macro=; har den et "vælg ved afvikling"-sub/info-trin, tilføjes &slot= (udfyld pladsen i Companion).
-    if ((typeof makroer !== 'undefined' ? makroer : []).length) {
-      html += `<div class="grafik-companion-subhead" style="margin-top:${html ? '10px' : '0'}">MAKROER</div>`;
-      html += makroer.map(m => {
-        // Kun makroer med en sub/info-IN (der faktisk skal vælge plads) får &slot=. En 'out'
-        // (fx CREDIT START's info_boks_master=out) bruger ingen plads → intet misvisende &slot=.
-        const hasSlot = (m.handlinger || []).some(h => (_isTvSubTrigger(h.key) || _isTvInfoTrigger(h.key)) && h.value !== 'out');
-        const url = hasSlot ? T(`macro=${m.id}&slot=`) : T(`macro=${m.id}`);
-        return row(m.label.toUpperCase(), url, m.farve || '#4a9eff');
-      }).join('');
-    }
-    return html || '<div style="color:#666;font-size:11px;padding:4px 0">Ingen grafik/makroer at trigge endnu.</div>';
-  };
 
   const prvUrl = grafiktActivePrvUrl || 'about:blank';
   const rightHTML = `
@@ -1666,11 +1527,7 @@ function renderGrafikTV(container) {
     </div>
     ${onairBlock('ON AIR — MASTER', origin + '/master.html?p=' + pid)}
     ${onairBlock('ON AIR — SECONDARY', origin + '/secondary.html?p=' + pid)}
-    ${onairBlock('ON AIR — FULLSCREEN', origin + '/fullscreen.html?p=' + pid)}
-    <details class="grafik-lag-details" style="margin-top:12px;">
-      <summary class="grafik-lag-summary">▸ COMPANION (HTTP POST)</summary>
-      <div id="tv-companion" class="grafik-companion-section" style="border:none;padding:0;margin-top:8px;">${_tvCompanionHTML()}</div>
-    </details>`;
+    ${onairBlock('ON AIR — FULLSCREEN', origin + '/fullscreen.html?p=' + pid)}`;
 
   // Rettefelt i afviklingen: husk hvilket felt der har fokus (+ markørposition), så en re-render (IN/OUT,
   // realtime) ikke smider markøren ud, mens man skriver. Teksten selv ligger i _afvEdit-bufferen.
@@ -1679,28 +1536,24 @@ function renderGrafikTV(container) {
     ? { id: _ae.closest('.afv-item').dataset.itemId, f: _ae.dataset.afvField, s: _ae.selectionStart, e: _ae.selectionEnd }
     : null;
 
+  const barHTML = `<button class="grafik-alle-af-btn" id="grafik-alle-af">■ ALLE AF</button>`;
   const existingWrap = container.querySelector('.grafik-v2-wrap');
   if (!existingWrap) {
     container.innerHTML = `
       <div class="grafik-v2-wrap">
         <div class="grafik-v2-left">
-          <div class="grafik-v2-subtabs">${subTabsHTML}<button class="grafik-alle-af-btn" id="grafik-alle-af">■ ALLE AF</button></div>
+          <div class="grafik-v2-subtabs">${barHTML}</div>
           <div class="grafik-v2-content">${contentHTML}</div>
         </div>
         <div class="grafik-v2-right">${rightHTML}</div>
       </div>`;
   } else {
-    existingWrap.querySelector('.grafik-v2-subtabs').innerHTML = subTabsHTML + `<button class="grafik-alle-af-btn" id="grafik-alle-af">■ ALLE AF</button>`;
+    // Højre side (PREVIEW/ON AIR-iframes) bevares mellem renders.
+    existingWrap.querySelector('.grafik-v2-subtabs').innerHTML = barHTML;
     existingWrap.querySelector('.grafik-v2-content').innerHTML = contentHTML;
-    // Opdatér companion-links (ny sub/grafik/makro) uden at røre PREVIEW/ON AIR-iframes.
-    const _comp = existingWrap.querySelector('#tv-companion');
-    if (_comp) _comp.innerHTML = _tvCompanionHTML();
   }
 
   // ── Wiring ──
-  container.querySelectorAll('.grafik-v2-tab').forEach(btn =>
-    btn.addEventListener('click', () => { grafiktActiveSubTab = btn.dataset.gtab; renderGrafikTV(container); }));
-
   const alleAf = container.querySelector('#grafik-alle-af');
   if (alleAf) alleAf.addEventListener('click', async () => {
     const keys = [...new Set(allItems.map(x => x.trig))];
@@ -1710,78 +1563,18 @@ function renderGrafikTV(container) {
     catch { toast('Fejl ved ALLE AF', 'err'); }
   });
 
-  container.querySelectorAll('[data-trig][data-val]').forEach(btn =>
-    btn.addEventListener('click', () => { if (btn.disabled) return; setGrafiktTrigger(btn.dataset.trig, btn.dataset.val); }));
-
-  // SUB (kampdag-stil): > IN sætter active_sub FØR grafikken trigges, så den henter /api/vmix og
-  // viser den valgte sub. Skift til en anden sub mens live = rent tekst-skift (grafikken re-fetcher
-  // på 'in' uden at gen-animere). active_sub upsertes FØR trig (sekventielt) så fetch rammer rigtigt.
-  container.querySelectorAll('.tv-sub-slot-in').forEach(btn =>
-    btn.addEventListener('click', async () => {
-      if (btn.disabled) return;
-      const slot = btn.dataset.slot, trig = btn.dataset.trig;
-      if (slot) { activeSubSlot = parseInt(slot) || 0; grafiktState['active_sub'] = String(slot); }
-      grafiktState[trig] = 'in';
-      renderGrafikTV(container);
-      try {
-        // active_sub IKKE-blokerende: pladsen rider med i trig-broadcast'en (sbUpsert medtager body.slot),
-        // så sub-grafikken viser den valgte plads fra sin cache STRAKS — vi venter ikke på active_sub-skrivet.
-        // active_sub bevares til /api/vmix + Companion + fallback. slot strippes fra selve DB-rækken i sbUpsert.
-        if (slot) sbUpsert('settings', { projekt_id: aktivProjektId, key: 'active_sub', value: String(slot) }).catch(() => {});
-        await sbUpsert('settings', { projekt_id: aktivProjektId, key: trig, value: 'in', slot: slot || undefined });
-      } catch { toast('Fejl ved sub-trigger', 'err'); }
-    }));
-
-  // INFO-boks: ÉT-TRYKS-TRIN på den grønne IN-knap — fyr det beregnede næste trin (in m. side-slot, eller
-  // out). slot sendes MED triggeren → master kalder grafikkens runAnimationIN(slot). Re-render opdaterer så
-  // knappen til det NÆSTE trin, så gentryk går IN → side 2 → … → ud.
-  container.querySelectorAll('.tv-info-step').forEach(btn =>
-    btn.addEventListener('click', async () => {
-      const trig = btn.dataset.trig, val = btn.dataset.stepVal, slot = btn.dataset.stepSlot || '';
-      if (val === 'in') { _setInfoLive(slot); grafiktState[trig] = 'in'; }
-      else { _setInfoLive(''); grafiktState[trig] = 'out'; }
-      renderGrafikTV(container);
-      try {
-        await sbUpsert('settings', { projekt_id: aktivProjektId, key: trig, value: val, slot: (val === 'in' && slot) ? String(slot) : undefined });
-      } catch { toast('Fejl ved info-trigger', 'err'); }
-    }));
-
-  container.querySelectorAll('.tv-sub-makro-add').forEach(btn =>
-    btn.addEventListener('click', () => openMakroModal(null, [{ key: btn.dataset.mkTrig, value: 'in', slot: btn.dataset.slot }])));
-  container.querySelectorAll('.makro-sub-fire-btn').forEach(btn =>
-    btn.addEventListener('click', () => fireMakro(btn.dataset.makroId)));
-
-  container.querySelectorAll('.tv-prw').forEach(btn =>
-    btn.addEventListener('click', () => _tvLoadPreview(btn.dataset.prwUrl, container, null, btn.dataset.prwSlot)));
-
-  container.querySelectorAll('.tv-prw-out').forEach(btn =>
-    btn.addEventListener('click', () => _tvLoadPreview(btn.dataset.prwUrl, container, 'out', btn.dataset.prwSlot)));
-
-  // INFO PRW-step: samme ét-tryks-afvikling som den grønne IN-knap, men i PREVIEW-vinduet (rører ikke on-air).
-  container.querySelectorAll('.tv-info-prw-step').forEach(btn =>
-    btn.addEventListener('click', () => {
-      const url = btn.dataset.prwUrl, val = btn.dataset.prwVal, slot = btn.dataset.prwSlot || '';
-      if (val === 'out') { _infoPrvSlot = ''; _tvLoadPreviewStep(url, container, 'out', btn.dataset.box); }
-      else { _infoPrvSlot = slot; _tvLoadPreviewStep(url, container, null, slot); }
-      renderGrafikTV(container);   // opdatér PRW-labelen til næste trin (preview-iframen persisterer)
-    }));
-
-
-  container.querySelectorAll('.tv-makro-add').forEach(btn =>
-    btn.addEventListener('click', () => openMakroModal(null, [{ key: btn.dataset.mkTrig, value: 'in' }])));
-
   container.querySelectorAll('[data-copy]').forEach(btn => {
     if (btn.dataset.bound) return; btn.dataset.bound = '1';   // højre panel persisterer -> undgå dobbelt-listeners
     btn.addEventListener('click', () => copyText(btn.dataset.copy));
   });
 
-  if (isAfv) _wireTvAfvikling(container);
-  if (isAfv && _afvFoc) {
+  _wireTvAfvikling(container);
+  if (_afvFoc) {
     const _el = [...container.querySelectorAll('.afv-item')].find(x => x.dataset.itemId === _afvFoc.id);
     const _inp = _el && [..._el.querySelectorAll('[data-afv-field]')].find(x => x.dataset.afvField === _afvFoc.f);
     if (_inp) { _inp.focus(); try { if (_afvFoc.s != null) _inp.setSelectionRange(_afvFoc.s, _afvFoc.e); } catch (e) {} }
   }
-  if (isMacroer) _wireTvMacroer(container);
+  _renderTvSetupPanes();   // GRAFIK SETUP åben → MAKROER/COMPANION følger med (fx efter ny makro)
 }
 
 // Type-label til afvikling-items.
@@ -2075,6 +1868,7 @@ function _wireTvMacroer(container) {
   _wireDragReorder(container.querySelector('#mac-list'), '.mac-row', async rows => {
     await Promise.all(rows.map((row, idx) => sbPatch('projekt_makroer?id=eq.' + row.dataset.makroId, { sort_order: idx })));
     await loadMakroer();
+    renderGrafik();   // afvikling (køremåde-valg) + GRAFIK SETUP → MAKROER/COMPANION følger med
   });
 }
 

@@ -8,7 +8,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     if (btn.dataset.tab === 'live')   startLivePolling();
     else                              stopLivePolling();
     if (btn.dataset.tab === 'grafik') { Promise.all([loadKunstomGrafik(), loadMakroer(), loadAfviklingslister(), loadAfviklingGrupper(), loadInfoBokse(), loadCompanionToken()]).then(() => refreshGrafiktState()); fetchLineupDataForGrafik(); }
-    if (btn.dataset.tab === 'grafik-ops') { Promise.all([loadKunstomGrafik(), loadMakroer(), loadAfviklingslister(), loadFontLib(), loadInfoBokse(), loadCompanionToken()]).then(async () => { await refreshGrafiktState(); renderGrafikOps(); renderGraphicsAgent(); }); }
+    if (btn.dataset.tab === 'grafik-ops') { Promise.all([loadKunstomGrafik(), loadMakroer(), loadAfviklingslister(), loadFontLib(), loadInfoBokse(), loadCompanionToken()]).then(async () => { await refreshGrafiktState(); renderGrafikOps(); renderGraphicsAgent(); if (typeof renderTvMakroerSetup === 'function') { renderTvMakroerSetup(); renderTvCompanionSetup(); } }); }
     if (btn.dataset.tab === 'info') refreshInfo();
     // SUBS (kun TV): gen-render ved faneskift, så subs oprettet mens man var i afvikling vises uden F5.
     // loadTvSubs er no-op for kampdag (tidlig return) + gate → kampdag urørt.
@@ -22,12 +22,13 @@ document.querySelectorAll('.gops-subtab').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.gops-subtab').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    const showAgent = btn.dataset.gops === 'agent';
-    const tools = document.getElementById('grafikOpsList');
-    const agent = document.getElementById('graphicsAgentApp');
-    if (tools) tools.style.display = showAgent ? 'none' : '';
-    if (agent) agent.style.display = showAgent ? '' : 'none';
-    if (showAgent) renderGraphicsAgent();
+    // Værktøjer / Grafik-agent (alle projekter) + Makroer / Companion (kun TV — knapperne vises kun der).
+    const v = btn.dataset.gops;
+    const panes = { tools: 'grafikOpsList', agent: 'graphicsAgentApp', makroer: 'tvMakroerSetup', companion: 'tvCompanionSetup' };
+    Object.keys(panes).forEach(k => { const el = document.getElementById(panes[k]); if (el) el.style.display = (k === v) ? '' : 'none'; });
+    if (v === 'agent') renderGraphicsAgent();
+    if (v === 'makroer' && typeof renderTvMakroerSetup === 'function') renderTvMakroerSetup();
+    if (v === 'companion' && typeof renderTvCompanionSetup === 'function') renderTvCompanionSetup();
   });
 });
 
@@ -98,8 +99,10 @@ function _anvendProjektType(info) {
     if (kampeBtn)     kampeBtn.style.display     = 'none';
     if (stamdataBtn)  stamdataBtn.style.display  = 'none';
     if (dashboardBtn) dashboardBtn.style.display = 'none';
-    // GRAFIK-fanen (afvikling: preview + PÅ/AF + makroer) vises nu i ALLE projekter.
-    void grafikBtn;
+    // GRAFIK-fanen hedder AFVIKLING i TV og viser rundownen direkte. Makroer + Companion-links ligger under
+    // GRAFIK SETUP (underfanerne vises kun i TV; Kampdag er uændret).
+    if (grafikBtn) grafikBtn.textContent = 'AFVIKLING';
+    document.querySelectorAll('.gops-subtab[data-gops="makroer"], .gops-subtab[data-gops="companion"]').forEach(b => { b.style.display = ''; });
     // Skjul også STAMDATA-knappen i headeren
     const headerStamdataBtn = document.querySelector('header .tab-btn[data-tab="admin"]');
     if (headerStamdataBtn) headerStamdataBtn.style.display = 'none';

@@ -170,7 +170,7 @@
   <p>Systemet husker <b>hvilken sub der er sat på senest</b> ("den aktive sub"). Det er den, en makro eller en Companion-knap uden fast plads-nummer rammer. Sætter du en ny sub på mens en anden er på skærmen, <b>skifter den direkte</b> til den nye uden at tage grafikken af og på.</p>
 
   <h3>Sæt en sub på</h3>
-  <p>Gå i <b>GRAFIK → SUB</b>. Hver sub har knapper: <span class="btn in">&gt; IN</span> sætter på, <span class="btn out">&lt; OUT</span> tager af.</p>
+  <p>Gå i <b>AFVIKLING</b>-fanen. Hver sub er en blok med <span class="btn in">&gt; IN</span> (sætter på) og <span class="btn out">&lt; OUT</span> (tager af).</p>
 
   <h3>Ryd alt</h3>
   <p>Knappen <b>Ryd alt</b> øverst i SUBS-fanen nulstiller <b>alle</b> subs (navn, titel, side) <b>og</b> alle vMix Call-links i projektet på én gang.</p>
@@ -179,11 +179,11 @@
 
 <section id="info">
   <h2>Info-bokse</h2>
-  <p>Du kan have <b>flere info-bokse</b> i et projekt — hver med en overskrift + et indhold. Hver boks bliver en række i GRAFIK → INFO, så du kan vælge præcis hvilken der skal på.</p>
+  <p>Du kan have <b>flere info-bokse</b> i et projekt — hver med en overskrift + et indhold. Hver boks bliver en blok i <b>AFVIKLING</b>, så du kan vælge præcis hvilken der skal på.</p>
   <ol>
     <li><b>＋ Tilføj info-boks</b> i <b>INFO</b>-fanen, og skriv overskrift + indhold. Maks 3 linjer — en tæller viser resterende tegn, og tælleren bliver rød når du nærmer dig grænsen.</li>
     <li>Tryk <b>GEM</b> på boksen — den bliver stående åben. <b>Dobbeltklik</b> på boksen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. Vil du rette en boks igen, så <b>dobbeltklik</b> på den (klik markerer den med orange kant).</li>
-    <li>Sæt den på i <b>GRAFIK → INFO</b> med <span class="btn in">&gt; IN</span> / <span class="btn out">&lt; OUT</span>.</li>
+    <li>Sæt den på i <b>AFVIKLING</b> med <span class="btn in">&gt; IN</span> / <span class="btn out">&lt; OUT</span>.</li>
   </ol>
   <div class="box tip">Linjeskift i teksten respekteres. Vil du have alt på én linje, så lad være med at trykke <kbd>Enter</kbd> midt i. Retter du teksten mens boksen er på skærmen, opdateres den live.</div>
   <ul>
@@ -192,7 +192,7 @@
   </ul>
   <h3>Flere sider (lang tekst)</h3>
   <p>Er der mere tekst end der kan være på én skærm, så klik <b>＋ Tilføj side</b> inde i boksen (op til 5 sider). Hver side er sit eget 3-linjers felt med egen tegntæller.</p>
-  <p>I <b>GRAFIK → INFO</b> afvikles en boks med <b>én grøn knap</b> der tager ét trin ad gangen: <span class="btn in">▶ IN</span> → <span class="btn in">▶ Side 2</span> → … → <span class="btn in">▶ Ud</span> → og forfra. Knappen skifter tekst og viser hvad næste tryk gør; overskriften bliver stående og indholdet skifter blødt mens grafikken er på skærmen. <span class="btn out">&lt; OUT</span> slukker når som helst.</p>
+  <p>I <b>AFVIKLING</b> tager den grønne knap ét trin ad gangen: <span class="btn in">&gt; IN</span> → <span class="btn in">2/3</span> → <span class="btn in">3/3</span>. Knappen viser hvad næste tryk gør; overskriften bliver stående og indholdet skifter blødt mens grafikken er på skærmen. <span class="btn out">&lt; OUT</span> slukker når som helst.</p>
   <p><b>PRW</b> er den samme afvikling, bare i <b>preview-ruden</b>: PRW → PRW 2 → … → PRW UD. Den rører ikke det der er på skærmen.</p>
   <div class="box tip">Operatøren styrer selv tempoet: tryk den grønne knap videre når seeren har læst siden. Samme ét-tryks-afvikling kan lægges på en <a href="#companion">Companion</a>-knap (<code>value=step</code>) — så walker én fysisk knap siderne.</div>
   <p class="muted">Info vises på det/de overlay(s) hvor info-grafikken er placeret (typisk Master). Vil du have info på flere overlays, skal info-grafikken sættes op på hvert af dem i <a href="#komponist">komponisten</a>.</p>
@@ -200,7 +200,7 @@
 
 <section id="ticker">
   <h2>Ticker</h2>
-  <p>Rulletekst i bunden af skærmen. Skriv linjerne i <b>TICKER</b>-fanen og styr på/af i <b>GRAFIK → TICKER</b>.</p>
+  <p>Rulletekst i bunden af skærmen. Skriv linjerne i <b>TICKER</b>-fanen og styr på/af i <b>AFVIKLING</b>.</p>
 </section>
 
 <section id="credits">
@@ -210,12 +210,12 @@
     <li>Den gule overskrift-boks hugger sin egen tekst; navnene står under.</li>
     <li>Du kan styre den <b>samlede varighed</b> (ca. 5–60 sek, i 1-sek-trin) med skyderen.</li>
   </ul>
-  <p>Sæt den i gang i <b>GRAFIK → CREDIT</b>. Du kan trykke <b>credit på igen</b> for at rulle forfra — uden at tage den af (<span class="btn out">&lt; OUT</span>) først.</p>
+  <p>Sæt den i gang i <b>AFVIKLING</b>. Du kan trykke <b>credit på igen</b> for at rulle forfra — uden at tage den af (<span class="btn out">&lt; OUT</span>) først.</p>
 </section>
 
 <section id="afvikling">
-  <h2>GRAFIK — afvikling</h2>
-  <p>Her sætter du grafik på og af <b>live</b>. Venstre side = faner: <b>AFVIKLING</b> (først) · SUB · INFO · TICKER · CREDIT · <b>MACROER</b>. Højre side = <b>PREVIEW</b> + <b>ON AIR</b>-monitorer.</p>
+  <h2>AFVIKLING</h2>
+  <p>Her sætter du grafik på og af <b>live</b>. I TV-projekter hedder fanen <b>AFVIKLING</b> og viser rundownen direkte (uden underfaner). Højre side = <b>PREVIEW</b> + <b>ON AIR</b>-monitorer. <b>Makroer</b> og <b>Companion-links</b> ligger under <b>GRAFIK SETUP</b>.</p>
 
   <h3>AFVIKLING — den samlede rundown</h3>
   <p>AFVIKLING-fanen samler <b>alle udfyldte grafikker i projektet</b> (hver udfyldt sub, info-boks, credit/ticker/egen grafik). <b>Øverst</b> ligger <b>GRAFIKKER</b> — en redigerbar liste med dine udfyldte grafikker, klar til afvikling. <b>Nedenunder</b> ligger dine <b>grupper</b> (valgfrie — fx ét segment pr. gruppe).</p>
@@ -256,20 +256,12 @@
   </table>
   <div class="box tip">Subs kommer nu på skærmen <b>lige så hurtigt</b> som resten af grafikken — du kan trygt afvikle en stribe navne i højt tempo med <kbd>Numpad +</kbd>.</div>
 
-  <h3>Type-fanerne (SUB / INFO / TICKER / CREDIT)</h3>
-  <p>Vil du styre én type detaljeret, så brug dens fane. Hver række har:</p>
-  <table>
-    <tr><th>Knap</th><th>Gør</th></tr>
-    <tr><td><b>PRW</b> / <b>PRW UD</b></td><td>Vis grafikken komme <b>ind</b> / gå <b>ud</b> i preview-ruden (kun til dig).</td></tr>
-    <tr><td><span class="btn in">&gt; IN</span></td><td>Sæt på skærmen (on air). På INFO er den grønne knap selve ét-tryks-afviklingen (▶ IN → ▶ Side 2 → ▶ Ud).</td></tr>
-    <tr><td><span class="btn out">&lt; OUT</span></td><td>Tag af skærmen.</td></tr>
-  </table>
-  <div class="box tip">PREVIEW er kun til dig — det går ikke på skærmen. Brug det til at tjekke indholdet før du sætter det <span class="btn in">&gt; IN</span>.</div>
+  <div class="box tip">Den <b>markerede</b> blok (klik eller ↑/↓) vises automatisk i PREVIEW. PREVIEW er kun til dig — det går ikke på skærmen. Brug det til at tjekke indholdet før du sætter det <span class="btn in">&gt; IN</span>.</div>
 </section>
 
 <section id="makroer">
   <h2>Makroer</h2>
-  <p>En makro kører flere trin i rækkefølge med ét klik — fx "sluk info → vent → sæt sub på". De oprettes og styres i <b>GRAFIK → MACROER</b>-fanen.</p>
+  <p>En makro kører flere trin i rækkefølge med ét klik — fx "sluk info → vent → sæt sub på". De oprettes og styres under <b>GRAFIK SETUP → MAKROER</b>.</p>
   <ul>
     <li><b>＋ Tilføj</b> opretter en makro; ✎ redigerer (se og ret trinene, pauser osv.); ✕ sletter; <b>▶ KØR</b> kører den; træk ⠿ for rækkefølge.</li>
     <li>En makro bygget til en bestemt grafik dukker automatisk op som <b>standard-køremåden</b> for den grafik i <b>AFVIKLING</b>-rundownen — du behøver ikke gøre mere end at bygge den.</li>
@@ -298,7 +290,7 @@
     <tr><td><b>Credits</b></td><td>Viser sluttekst/credits. Ligger under CREDIT.</td></tr>
   </table>
   <p>Tallet i parentes viser hvor meget data projektet har lige nu — fx <i>"Info (9 i projektet)"</i> = 9 info-bokse, <i>"Ticker (tom)"</i> = ingen ticker-tekst endnu.</p>
-  <div class="box tip"><b>Eksempel:</b> en grafik med datakilde <b>Info</b> optræder under GRAFIK → INFO, hvor du vælger hvilken af info-boksene der sættes på skærmen. Satte du den til <b>Ingen/Custom</b>, ville den ikke kende info-boksene.</div>
+  <div class="box tip"><b>Eksempel:</b> en grafik med datakilde <b>Info</b> optræder som blokke i AFVIKLING, hvor du vælger hvilken af info-boksene der sættes på skærmen. Satte du den til <b>Ingen/Custom</b>, ville den ikke kende info-boksene.</div>
   <p class="muted">Selve grafik-HTML'en skal også rent faktisk læse de valgte felter — det gør agent-lavede grafikker automatisk.</p>
 </section>
 
@@ -377,7 +369,7 @@
 
 <section id="companion">
   <h2>Companion (Stream Deck)</h2>
-  <p>Du kan styre grafik fra Bitfocus Companion med faste links. Panelet genererer dem (GRAFIK → Companion-sektionen) — kopiér linket ind i en "Generic HTTP"-knap. Både <b>POST</b> og <b>GET</b> virker.</p>
+  <p>Du kan styre grafik fra Bitfocus Companion med faste links. Panelet genererer dem (<b>GRAFIK SETUP → COMPANION</b>) — kopiér linket ind i en "Generic HTTP"-knap. Både <b>POST</b> og <b>GET</b> virker.</p>
   <ul>
     <li><b>Sub på en bestemt plads:</b> linket har <code>&amp;slot=</code> til sidst — sæt pladsens nummer ind (fx <code>&amp;slot=3</code>).</li>
     <li><b>Info i trin (step):</b> info-links bruger <code>&amp;value=step&amp;slot=…</code> — ét tryk = næste trin (side 1 → side 2 → … → ud → forfra) på den valgte boks. Så walker én fysisk knap hele info-boksen.</li>
