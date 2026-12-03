@@ -1082,6 +1082,11 @@
       flex: 1;
     }
     .sub-edit-fields .form-input { width: 100%; padding: 5px 8px; font-size: 13px; }
+    /* "Som skrevet"-flueben (TV: vis teksten som skrevet i stedet for VERSALER) — SUBS, INFO og afviklingen. */
+    .sub-fri-row { display: flex; gap: 14px; flex-wrap: wrap; }
+    .sub-fri { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #bbb; cursor: pointer;
+               text-transform: none; letter-spacing: 0; font-weight: 400; white-space: nowrap; }
+    .sub-fri input { margin: 0; cursor: pointer; }
     .sub-edit-fields .form-input.navn-input  { font-weight: 700; }
     .sub-edit-fields .form-input.titel-input { color: #aaa; }
     .sub-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
@@ -1574,6 +1579,11 @@
     .afv-edit-side textarea { flex: 1; min-width: 0; resize: vertical; }
     .afv-edit-sidelbl { font-size: 13px; font-weight: 600; color: #aaa; letter-spacing: .5px; padding-top: 9px; min-width: 56px; }
     .afv-edit-bar { display: flex; gap: 8px; align-items: center; }
+    .afv-edit-fri { gap: 18px; }
+    /* Fast knapbredde: usynlig "bredeste tekst" + aktuel tekst i samme grid-celle → knappen skifter aldrig størrelse. */
+    .afv-btn-fix { display: inline-grid; justify-items: center; }
+    .afv-btn-fix > span { grid-area: 1 / 1; }
+    .afv-btn-fix > span[aria-hidden] { visibility: hidden; }
     .afv-edit-bar .afv-edit-save { margin-left: auto; }
     .afv-item.selected { outline: 2px solid #ff9d2e; outline-offset: -1px; }
     .afv-grp-head.afv-grp-selected { outline: 2px solid #ff9d2e; outline-offset: -2px; border-radius: 6px; }

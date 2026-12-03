@@ -64,6 +64,7 @@ async function saveInfoBokse(okMsg) {
   // Serialisér KUN de persistente felter — editMode (og øvrige transiente) må IKKE gemmes i DB.
   const _clean = infoBokse.map(b => ({
     id: b.id, overskrift: b.overskrift || '', indhold: b.indhold || '',
+    overskrift_fri: !!b.overskrift_fri, indhold_fri: !!b.indhold_fri,   // "Som skrevet" (ellers VERSALER)
     sider: (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''], output: b.output || 'hoved'
   }));
   await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'info_bokse', value: JSON.stringify(_clean) });
@@ -165,11 +166,13 @@ function _infoBoxEdit(b, idx) {
         </div>
         <div class="edit-grid" style="margin-bottom:6px;">
           <div class="form-group span2">
-            <label class="form-label">Overskrift</label>
+            <div class="form-label" style="display:flex;align-items:center;">Overskrift
+              <label class="sub-fri" style="margin-left:auto;" title="Vis overskriften præcis som skrevet (ellers VERSALER)"><input type="checkbox" data-fri="overskrift_fri"${b.overskrift_fri ? ' checked' : ''}> Som skrevet</label></div>
             <input class="form-input" data-field="overskrift" value="${esc(b.overskrift || '')}" placeholder="Overskrift">
           </div>
           <div class="form-group span2">
-            <label class="form-label">Indhold</label>
+            <div class="form-label" style="display:flex;align-items:center;">Indhold
+              <label class="sub-fri" style="margin-left:auto;" title="Vis indholdet (alle sider) præcis som skrevet (ellers VERSALER)"><input type="checkbox" data-fri="indhold_fri"${b.indhold_fri ? ' checked' : ''}> Som skrevet</label></div>
             ${siderHTML}
             ${addSideBtn}
           </div>
@@ -217,6 +220,8 @@ function renderInfo() {
     // EDIT-mode. Side 1 spejles til box.indhold (afviklings-preview + /api/vmix). Tilføj/fjern side og
     // Ryd alt ændrer KUN hukommelsen — gemmes først ved GEM; ANNULLER genindlæser og kasserer.
     card.querySelector('[data-field="overskrift"]').addEventListener('input', e => { box.overskrift = e.target.value; _infoDirty.add(box.id); });
+    // "Som skrevet" (ellers VERSALER i grafikken): overskrift_fri / indhold_fri — gemmes ved GEM.
+    card.querySelectorAll('[data-fri]').forEach(cb => cb.addEventListener('change', () => { box[cb.dataset.fri] = cb.checked; _infoDirty.add(box.id); }));
     if (!Array.isArray(box.sider) || !box.sider.length) box.sider = [box.indhold || ''];
     card.querySelectorAll('[data-side-ta]').forEach(ta => {
       const i = parseInt(ta.dataset.sideTa, 10);

@@ -1922,17 +1922,21 @@ function _tvAfviklingHTML() {
                   : p.type === 'info' ? ((p.indhold || '').slice(0, 15) + ((p.indhold || '').length > 15 ? '…' : ''))
                   : _afvTypeLabel(p.type);
     const _pagesTxt = pages > 1 ? ` · ${pages} sider` : '';
-    // PRW-knappen viser NÆSTE trin i PREVIEW: PRW IN → (PRW SIDE 2/3 → …) → PRW OUT.
+    // PRW-knappen viser NÆSTE trin i PREVIEW: PRW IN → (PRW 2/3 → …) → PRW OUT.
     const prvOn = _afvPrvKey === key;
-    const prwLbl = !prvOn ? 'PRW IN' : (_afvPrvPage < pages ? `PRW SIDE ${_afvPrvPage + 1}/${pages}` : 'PRW OUT');
-    // IN-knappen for info med flere sider viser næste trin ON AIR: > IN → > SIDE 2/3 → > SIDE 3/3 (sidste = færdig).
+    const prwLbl = !prvOn ? 'PRW IN' : (_afvPrvPage < pages ? `PRW ${_afvPrvPage + 1}/${pages}` : 'PRW OUT');
+    // Fast bredde: en usynlig "bredeste tekst" stables under den aktuelle (CSS grid) → knappen skifter aldrig størrelse.
+    const _fix = (widest, cur) => `<span class="afv-btn-fix"><span aria-hidden="true">${widest}</span><span>${cur}</span></span>`;
+    // IN-knappen for info med flere sider viser næste trin ON AIR: > IN → 2/3 → 3/3 (sidste = færdig).
     let inLbl = '&gt; IN', inDone = false;
     if (p.type === 'info' && pages > 1 && isLive) {
       const lp = _afvLivePage(p);
       inDone = lp >= pages;
-      inLbl = `&gt; SIDE ${Math.min(lp + 1, pages)}/${pages}`;
+      inLbl = `${Math.min(lp + 1, pages)}/${pages}`;   // kort ("2/3") → smallere end "> IN" → samme knapbredde
     }
     // Rettefelt (dobbeltklik): sub = navn/titel/side · info = overskrift + sider · øvrige = kun køremåde.
+    // Flueben "som skrevet" (ellers VERSALER i grafikken). Skriver til bufferen som de øvrige felter.
+    const _friCb = (f, on, lbl, tip) => `<label class="sub-fri" title="${tip}"><input type="checkbox" data-afv-field="${f}"${on ? ' checked' : ''}> ${lbl}</label>`;
     let editHTML = '';
     if (ed) {
       const c = ed.c;
@@ -1945,10 +1949,18 @@ function _tvAfviklingHTML() {
             <option value="venstre"${c.side !== 'hojre' ? ' selected' : ''}>Venstre side</option>
             <option value="hojre"${c.side === 'hojre' ? ' selected' : ''}>Højre side</option>
           </select>
+        </div>
+        <div class="afv-edit-row afv-edit-fri">
+          ${_friCb('navn_fri', c.navn_fri, 'Navn som skrevet', 'Vis navnet præcis som skrevet (ellers VERSALER)')}
+          ${_friCb('titel_fri', c.titel_fri, 'Titel som skrevet', 'Vis titlen præcis som skrevet (ellers VERSALER)')}
         </div>`;
       } else if (ed.type === 'info') {
         const flere = c.sider.length > 1;
-        fields = `<input class="form-input" data-afv-field="overskrift" value="${esc(c.overskrift)}" placeholder="Overskrift">`
+        fields = `<div class="afv-edit-row afv-edit-fri">
+            ${_friCb('overskrift_fri', c.overskrift_fri, 'Overskrift som skrevet', 'Vis overskriften præcis som skrevet (ellers VERSALER)')}
+            ${_friCb('indhold_fri', c.indhold_fri, 'Indhold som skrevet', 'Vis indholdet (alle sider) præcis som skrevet (ellers VERSALER)')}
+          </div>`
+          + `<input class="form-input" data-afv-field="overskrift" value="${esc(c.overskrift)}" placeholder="Overskrift">`
           + c.sider.map((s, i) => `<div class="afv-edit-side">
               ${flere ? `<span class="afv-edit-sidelbl">SIDE ${i + 1}</span>` : ''}
               <textarea class="form-input" rows="2" data-afv-field="sidetekst:${i}" placeholder="${i ? 'Side ' + (i + 1) : 'Indhold'}">${esc(s)}</textarea>
@@ -1973,9 +1985,9 @@ function _tvAfviklingHTML() {
         ${(_subTxt || _pagesTxt) ? `<span class="grafik-block-sub afv-item-sub">${esc(_subTxt)}${_pagesTxt}</span>` : ''}
       </div>
       <div class="afv-item-main">
-        <button class="grafik-btn-prw afv-item-prw-step${prvOn ? ' active' : ''}" style="margin-right:8px;" title="Preview: ét tryk = næste trin (PRW IN → … → PRW OUT)">${prwLbl}</button>
+        <button class="grafik-btn-prw afv-item-prw-step${prvOn ? ' active' : ''}" style="margin-right:8px;" title="Preview: ét tryk = næste trin (PRW IN → … → PRW OUT)">${_fix('PRW OUT', prwLbl)}</button>
         <button class="grafik-btn-out afv-item-out" title="Sluk grafikken">&lt; OUT</button>
-        <button class="grafik-btn-in afv-item-fire"${inDone ? ' disabled' : ''} title="${pages > 1 ? 'Ét tryk = næste side on air' : 'Kør valgt måde'}">${inLbl}</button>
+        <button class="grafik-btn-in afv-item-fire"${inDone ? ' disabled' : ''} title="${pages > 1 ? 'Ét tryk = næste side on air' : 'Kør valgt måde'}">${_fix('&gt; IN', inLbl)}</button>
       </div>
       ${editHTML}
     </div>`;
@@ -2161,12 +2173,13 @@ function _afvInfoBox(p) {
 function _afvContentOf(p) {
   if (p.type === 'sub') {
     const s = (typeof subs !== 'undefined' ? subs : [])[(parseInt(p.slot, 10) || 0) - 1] || {};
-    return { navn: s.navn || '', titel: s.titel || '', side: s.side || 'venstre' };
+    return { navn: s.navn || '', titel: s.titel || '', side: s.side || 'venstre', navn_fri: !!s.navn_fri, titel_fri: !!s.titel_fri };
   }
   if (p.type === 'info') {
     const b = _afvInfoBox(p);
     const sider = b ? ((Array.isArray(b.sider) && b.sider.length) ? b.sider.slice() : [b.indhold || '']) : [''];
-    return { overskrift: b ? (b.overskrift || '') : '', sider };
+    return { overskrift: b ? (b.overskrift || '') : '', sider,
+             overskrift_fri: !!(b && b.overskrift_fri), indhold_fri: !!(b && b.indhold_fri) };
   }
   return {};   // credits/øvrige: kun køremåde kan rettes her (indhold rettes i egne faner)
 }
@@ -2191,13 +2204,15 @@ async function _afvEditSave(key, container) {
       if (b.type === 'sub') {
         const i = (parseInt(p.slot, 10) || 0) - 1;
         const s = subs[i];
-        if (s) { s.buf = { navn: b.c.navn, titel: b.c.titel, side: b.c.side || 'venstre' }; await saveSubRow(i); saved = true; }
+        if (s) { s.buf = { navn: b.c.navn, titel: b.c.titel, side: b.c.side || 'venstre', navn_fri: !!b.c.navn_fri, titel_fri: !!b.c.titel_fri }; await saveSubRow(i); saved = true; }
       } else if (b.type === 'info') {
         const box = _afvInfoBox(p);
         if (box) {
           box.overskrift = b.c.overskrift;
           box.sider = b.c.sider.slice();
           box.indhold = box.sider[0] || '';
+          box.overskrift_fri = !!b.c.overskrift_fri;
+          box.indhold_fri = !!b.c.indhold_fri;
           if (box.id) _infoDirty.add(box.id);
           await saveInfoBokse('Gemt ✓');
           if (typeof renderInfo === 'function') renderInfo();
@@ -2500,12 +2515,14 @@ function _wireTvAfvikling(container) {
     const el = inp.closest('.afv-item');
     const ed = el && _afvEdit.get(el.dataset.itemId); if (!ed) return;
     const f = inp.dataset.afvField;
+    const isCb = inp.type === 'checkbox';
     const set = () => {
-      if (f.indexOf('sidetekst:') === 0) ed.c.sider[parseInt(f.split(':')[1], 10)] = inp.value;
+      if (isCb) ed.c[f] = inp.checked;
+      else if (f.indexOf('sidetekst:') === 0) ed.c.sider[parseInt(f.split(':')[1], 10)] = inp.value;
       else ed.c[f] = inp.value;
     };
-    inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', set);
-    if (ed.type === 'sub' && (f === 'navn' || f === 'titel')) titleCaseInput(inp, ed.c, f);   // som i SUBS-fanen
+    inp.addEventListener((inp.tagName === 'SELECT' || isCb) ? 'change' : 'input', set);
+    if (ed.type === 'sub' && f === 'navn') titleCaseInput(inp, ed.c, f);   // som i SUBS-fanen (titlen: som skrevet)
   });
   container.querySelectorAll('.afv-edit-save').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();

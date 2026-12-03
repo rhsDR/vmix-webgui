@@ -122,6 +122,10 @@ Grafik kan hente live projekt-data fra systemets vMix-API:
     tekst-elementerne (scaleX(-1) på navn/titel) så teksten forbliver LÆSBAR. Samme ind/ud-animation gælder
     begge sider; anvend siden i runAnimationIN(slot) FØR animationen starter. Måle-elementer skal være
     SØSKENDE til den spejlede container, så bredde-måling er upåvirket.
+  · S{n}_nfri / S{n}_tfri = true når navn/titel skal vises PRÆCIS SOM SKREVET (felt mangler = false). Bruger
+    grafikken versaler (text-transform:uppercase), skal den slå dem fra for netop det felt — også på
+    måle-elementet. Samme for sub_aktiv_nfri/_tfri, vmixData {navn_fri,titel_fri} og info-bokse
+    {overskrift_fri, indhold_fri} (indhold_fri gælder alle sider).
   · VMC1_n/_t/_l … (1-8) = navn / titel / link for vMix-opkald (link bruges kun til kampdag-vmixcall).
   · T1_ov/T1_txt/T1_air/T1_brk … (1-20) = ticker-slot: overskrift / tekst / on-air / breaking.
   · ticker_normal, ticker_breaking = hele den samlede rulletekst (FÆRDIG HTML).

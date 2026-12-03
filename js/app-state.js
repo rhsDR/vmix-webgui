@@ -28,7 +28,7 @@ const makeTicker = () => ({
 let tickers = Array.from({ length: 20 }, makeTicker);
 
 // ── SUBS STATE ────────────────────────────────────────────────
-const makeSub      = () => ({ navn: '', titel: '', editMode: false, buf: { navn: '', titel: '' } });
+const makeSub      = () => ({ navn: '', titel: '', navn_fri: false, titel_fri: false, editMode: false, buf: { navn: '', titel: '' } });
 const makeVmixCall = () => ({ navn: '', titel: '', link: '', editMode: false, collapsed: false, buf: { navn: '', titel: '', link: '' } });
 let subs      = Array.from({ length: 15 }, makeSub);
 let vmixCalls = Array.from({ length: 8  }, makeVmixCall);

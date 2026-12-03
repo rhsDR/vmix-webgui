@@ -94,6 +94,9 @@ export default async function handler(req, res) {
       subs[`S${r.slot}_n`] = r.navn  || '';
       subs[`S${r.slot}_t`] = r.titel || '';
       subs[`S${r.slot}_side`] = r.side || 'venstre';
+      // "Som skrevet" (TV): true = vis feltet som skrevet, ellers VERSALER. Kun med når sat (Kampdag: aldrig).
+      if (r.navn_fri)  subs[`S${r.slot}_nfri`] = true;
+      if (r.titel_fri) subs[`S${r.slot}_tfri`] = true;
     });
     // KUN kampdag: vMix Calls eksponeres OGSÅ som subs (VMC1 → S16 … VMC8 → S23). I TV er plads 16+ rigtige
     // subs → gaten undgår at tomme vMix-Call-felter overskriver TV-subs 16-23. VMC{n}-felterne bevares nedenfor.
@@ -122,6 +125,8 @@ export default async function handler(req, res) {
       sub_aktiv_slot:  activeSubSlot,
       sub_aktiv_n:     activeSubData ? (activeSubData.navn  || '') : '',
       sub_aktiv_t:     activeSubData ? (activeSubData.titel || '') : '',
+      sub_aktiv_nfri:  !!(activeSubData && activeSubData.navn_fri),
+      sub_aktiv_tfri:  !!(activeSubData && activeSubData.titel_fri),
       ...subs,
       ...vmixCalls,
       ...tickers
@@ -165,6 +170,7 @@ export default async function handler(req, res) {
     try { _infoArr = _infoRow && _infoRow.value ? JSON.parse(_infoRow.value) : []; } catch {}
     json.info = Array.isArray(_infoArr)
       ? _infoArr.map(b => ({ overskrift: b.overskrift || '', indhold: b.indhold || '',
+          overskrift_fri: !!b.overskrift_fri, indhold_fri: !!b.indhold_fri,
           sider: (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''], output: b.output || '' }))
       : [];
 

@@ -312,7 +312,7 @@
               });
             }
             if (_tbl === 'subs') {
-              _pushToCustom({ type: 'vmixData', kind: 'sub', slot: String(rec.slot || ''), navn: rec.navn || '', titel: rec.titel || '', side: rec.side || 'venstre' });
+              _pushToCustom({ type: 'vmixData', kind: 'sub', slot: String(rec.slot || ''), navn: rec.navn || '', titel: rec.titel || '', side: rec.side || 'venstre', navn_fri: !!rec.navn_fri, titel_fri: !!rec.titel_fri });
               return; // subs-række har ingen settings-key at behandle videre
             }
             if (_tbl === 'vmix_calls') {

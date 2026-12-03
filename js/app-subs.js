@@ -63,6 +63,9 @@ function rerenderVmixCall(i) {
   if (old) old.replaceWith(buildVmixCallRow(i));
 }
 
+// "Som skrevet"-flueben (navn_fri/titel_fri) findes KUN i TV-projekter — Kampdag er uændret.
+function _subFriTV() { return typeof projektType !== 'undefined' && projektType === 'tv'; }
+
 function buildSubRow(i) {
   const s   = subs[i];
   const row = document.createElement('div');
@@ -79,6 +82,10 @@ function buildSubRow(i) {
           <option value="venstre"${(s.buf.side || 'venstre') === 'venstre' ? ' selected' : ''}>Venstre side</option>
           <option value="hojre"${(s.buf.side || 'venstre') === 'hojre' ? ' selected' : ''}>Højre side</option>
         </select>
+        ${_subFriTV() ? `<div class="sub-fri-row">
+          <label class="sub-fri" title="Vis navnet præcis som skrevet (ellers VERSALER)"><input type="checkbox" id="snf-${i}"${s.buf.navn_fri ? ' checked' : ''}> Navn som skrevet</label>
+          <label class="sub-fri" title="Vis titlen præcis som skrevet (ellers VERSALER)"><input type="checkbox" id="stf-${i}"${s.buf.titel_fri ? ' checked' : ''}> Titel som skrevet</label>
+        </div>` : ''}
       </div>
       <div class="sub-actions">
         <button class="btn-sm save"   id="sg-${i}">GEM</button>
@@ -88,8 +95,12 @@ function buildSubRow(i) {
     row.querySelector('#sn-' + i).addEventListener('input',  e => { s.buf.navn  = e.target.value; });
     row.querySelector('#st-' + i).addEventListener('input',  e => { s.buf.titel = e.target.value; });
     row.querySelector('#ss-' + i).addEventListener('change', e => { s.buf.side  = e.target.value; });
+    if (_subFriTV()) {
+      row.querySelector('#snf-' + i).addEventListener('change', e => { s.buf.navn_fri  = e.target.checked; });
+      row.querySelector('#stf-' + i).addEventListener('change', e => { s.buf.titel_fri = e.target.checked; });
+    }
     titleCaseInput(row.querySelector('#sn-' + i), s.buf, 'navn');
-    titleCaseInput(row.querySelector('#st-' + i), s.buf, 'titel');
+    // Titlen får IKKE automatisk stort forbogstav i hvert ord (alle projekter) — den gemmes som skrevet.
     row.querySelector('#sg-' + i).addEventListener('click',  () => saveSubRow(i));
     row.querySelector('#sa-' + i).addEventListener('click',  () => { s.editMode = false; rerenderSub(i); });
     row.querySelector('#sr-' + i).addEventListener('click',  () => {
@@ -109,7 +120,7 @@ function buildSubRow(i) {
       <span class="sub-side-tag" title="Side" style="font-size:11px;font-weight:600;letter-spacing:1px;color:#93c5fd;background:#15243a;border:1px solid #2d4a6a;border-radius:4px;padding:2px 8px;flex-shrink:0;">${(s.side || 'venstre') === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>
       <button class="icon-btn" id="seb-${i}" title="Rediger">✏️</button>`;
     row.querySelector('#seb-' + i).addEventListener('click', () => {
-      s.buf = { navn: s.navn, titel: s.titel, side: s.side || 'venstre' };
+      s.buf = { navn: s.navn, titel: s.titel, side: s.side || 'venstre', navn_fri: !!s.navn_fri, titel_fri: !!s.titel_fri };
       s.editMode = true;
       rerenderSub(i);
     });
@@ -167,7 +178,7 @@ function buildVmixCallRow(i) {
     row.querySelector('#vcn-'  + i).addEventListener('input', e => { c.buf.navn  = e.target.value; });
     row.querySelector('#vct-'  + i).addEventListener('input', e => { c.buf.titel = e.target.value; });
     titleCaseInput(row.querySelector('#vcn-' + i), c.buf, 'navn');
-    titleCaseInput(row.querySelector('#vct-' + i), c.buf, 'titel');
+    // vMix Call-titel: intet automatisk stort forbogstav (som sub-titler).
     row.querySelector('#vcl-'  + i).addEventListener('input', e => { c.buf.link  = e.target.value; });
     row.querySelector('#vcs-'  + i).addEventListener('change', e => { c.buf.side = e.target.value; });
     row.querySelector('#vccp-' + i).addEventListener('click', () => copyText(row.querySelector('#vcl-' + i).value));
@@ -213,6 +224,11 @@ async function saveSubRow(i) {
   s.navn  = s.buf.navn;
   s.titel = s.buf.titel;
   s.side  = s.buf.side || 'venstre';
+  // "Som skrevet" (kun TV): sendes KUN med i TV, så Kampdags gem er uændret.
+  const _fri = _subFriTV();
+  if (_fri) { s.navn_fri = !!s.buf.navn_fri; s.titel_fri = !!s.buf.titel_fri; }
+  const _body = { navn: s.navn, titel: s.titel, side: s.side };
+  if (_fri) { _body.navn_fri = s.navn_fri; _body.titel_fri = s.titel_fri; }
   s.editMode = false;
   s.savePending = true;
   rerenderSub(i);
@@ -222,9 +238,9 @@ async function saveSubRow(i) {
     // fixen har ingen række → PATCH rammer 0 rækker og gemmer intet. Derfor: ser vi 0 opdaterede rækker,
     // INSERT'er vi pladsen (self-healing). Kampdag (1-15 findes altid) rammer altid >0 → aldrig INSERT.
     // (sbUpsert kan IKKE bruges: den stripper slot fra body — lavet til settings — så subs ville gemmes uden plads.)
-    const _patched = await sbPatch('subs?projekt_id=eq.' + aktivProjektId + '&slot=eq.' + (i + 1), { navn: s.navn, titel: s.titel, side: s.side }, true);
+    const _patched = await sbPatch('subs?projekt_id=eq.' + aktivProjektId + '&slot=eq.' + (i + 1), _body, true);
     if (Array.isArray(_patched) && _patched.length === 0) {
-      await sbPost('subs', { projekt_id: aktivProjektId, slot: i + 1, navn: s.navn, titel: s.titel, side: s.side });
+      await sbPost('subs', { projekt_id: aktivProjektId, slot: i + 1, ..._body });
     }
     toast('Gemt ✓', 'ok');
     flashSaved(document.getElementById('sub-' + i), 'blue');
@@ -399,7 +415,7 @@ function renderSubsTV() {
   subsList.addEventListener('click', e => {
     const i = _idxFromEvent(e); if (i == null) return;
     const s = subs[i]; const d = (s.editMode && s.buf) ? s.buf : s;
-    _subPreviewShow(i + 1, { navn: d.navn, titel: d.titel, side: d.side || 'venstre' });
+    _subPreviewShow(i + 1, { navn: d.navn, titel: d.titel, side: d.side || 'venstre', navn_fri: d.navn_fri, titel_fri: d.titel_fri });
   });
   let _prvDebT = null;
   subsList.addEventListener('input', e => {
@@ -407,8 +423,15 @@ function renderSubsTV() {
     clearTimeout(_prvDebT);
     _prvDebT = setTimeout(() => {
       const s = subs[i]; const d = s.buf || s;
-      _subPreviewShow(i + 1, { navn: d.navn, titel: d.titel, side: d.side || 'venstre' });
+      _subPreviewShow(i + 1, { navn: d.navn, titel: d.titel, side: d.side || 'venstre', navn_fri: d.navn_fri, titel_fri: d.titel_fri });
     }, 150);
+  });
+  // Flueben "som skrevet" ændrer også preview med det samme.
+  subsList.addEventListener('change', e => {
+    if (!e.target.matches('input[type=checkbox]')) return;
+    const i = _idxFromEvent(e); if (i == null) return;
+    const s = subs[i]; const d = s.buf || s;
+    _subPreviewShow(i + 1, { navn: d.navn, titel: d.titel, side: d.side || 'venstre', navn_fri: d.navn_fri, titel_fri: d.titel_fri });
   });
 }
 
@@ -474,7 +497,8 @@ async function _subPreviewShow(slot, data) {
   if (!url) return;
   data = data || {};
   const msg = { type: 'vmixData', kind: 'sub', slot: String(slot),
-    navn: data.navn || '', titel: data.titel || '', side: data.side || 'venstre' };
+    navn: data.navn || '', titel: data.titel || '', side: data.side || 'venstre',
+    navn_fri: !!data.navn_fri, titel_fri: !!data.titel_fri };
 
   if (_subPrvLoaded && _subPrvUrl === url && f.contentWindow) {
     try { f.contentWindow.postMessage(msg, '*'); } catch {}

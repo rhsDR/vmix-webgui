@@ -38,7 +38,8 @@ function applySubRow(row) {
   if (i < 0) return;                                   // intet øvre loft (TV kan have ubegrænsede pladser)
   while (subs.length <= i) subs.push(makeSub());       // pad for høje pladser fra en anden operatør (TV)
   if (subs[i].editMode || subs[i].savePending) return;
-  subs[i] = { ...subs[i], navn: row.navn || '', titel: row.titel || '', side: row.side || 'venstre' };
+  subs[i] = { ...subs[i], navn: row.navn || '', titel: row.titel || '', side: row.side || 'venstre',
+              navn_fri: !!row.navn_fri, titel_fri: !!row.titel_fri };   // "Som skrevet" (TV); false i Kampdag
   rerenderSub(i);
   if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
 }
