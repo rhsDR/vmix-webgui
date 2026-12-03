@@ -558,7 +558,9 @@ async function _subPreviewShow(slot, data) {
     navn: data.navn || '', titel: data.titel || '', side: data.side || 'venstre',
     navn_fri: !!data.navn_fri, titel_fri: !!data.titel_fri };
 
-  if (_subPrvLoaded && _subPrvUrl === url && f.contentWindow) {
+  // "Indlæst" hører til SELVE iframen: SUBS-fanen tegnes forfra ved faneskift (ny, tom iframe), og så skal
+  // grafikken indlæses igen — ellers sendes der kun beskeder til en tom ramme, og preview viser intet.
+  if (_subPrvLoaded && _subPrvUrl === url && f.dataset.prvUrl === url && f.contentWindow) {
     try { f.contentWindow.postMessage(msg, '*'); } catch {}
     if (_subPrvActiveSlot !== String(slot)) {
       _subPrvActiveSlot = String(slot);
@@ -579,6 +581,7 @@ async function _subPreviewShow(slot, data) {
   const doc = html.replace(/(<html[^>]*>)/i, '$1' + inject);
   f.onload = function () {
     _subPrvLoaded = true; _subPrvUrl = url; _subPrvActiveSlot = null;
+    f.dataset.prvUrl = url;
     const p = _subPrvPending; _subPrvPending = null;
     if (!p || !f.contentWindow) return;
     try { f.contentWindow.postMessage(p.msg, '*'); } catch {}
