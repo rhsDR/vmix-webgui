@@ -1398,7 +1398,10 @@ let _infoPrvSlot = '';
 // on-air). Ellers kold-indlæs via _tvLoadPreview.
 function _tvLoadPreviewStep(url, container, mode, slot) {
   const f = (container || document).querySelector('.grafik-preview-iframe');
-  const loaded = f && f.dataset.prvLoaded === url && f.contentWindow;
+  // Kun "indlæst", når grafikkens funktioner faktisk findes — midt i en indlæsning (fx hurtig ↑/↓ i afviklingen)
+  // findes de ikke endnu, og så indlæses den forfra med den rigtige plads i stedet for at intet sker.
+  let loaded = false;
+  try { loaded = !!(f && f.dataset.prvLoaded === url && f.contentWindow && typeof f.contentWindow.runAnimationIN === 'function'); } catch (e) {}
   if (loaded) {
     try {
       if (mode === 'out') { if (f.contentWindow.runAnimationOUT) f.contentWindow.runAnimationOUT(); }
@@ -1924,9 +1927,7 @@ function _tvAfviklingHTML() {
     const _pagesTxt = pages > 1 ? ` · ${pages} sider` : '';
     // PRW-knappen viser NÆSTE trin i PREVIEW: PRW IN → (PRW 2/3 → …) → PRW OUT.
     const prvOn = _afvPrvKey === key;
-    const prwLbl = !prvOn ? 'PRW IN' : (_afvPrvPage < pages ? `PRW ${_afvPrvPage + 1}/${pages}` : 'PRW OUT');
-    // Fast bredde: en usynlig "bredeste tekst" stables under den aktuelle (CSS grid) → knappen skifter aldrig størrelse.
-    const _fix = (widest, cur) => `<span class="afv-btn-fix"><span aria-hidden="true">${widest}</span><span>${cur}</span></span>`;
+    const _fix = _afvBtnFix;
     // IN-knappen for info med flere sider viser næste trin ON AIR: > IN → 2/3 → 3/3 (sidste = færdig).
     let inLbl = '&gt; IN', inDone = false;
     if (p.type === 'info' && pages > 1 && isLive) {
@@ -1987,7 +1988,7 @@ function _tvAfviklingHTML() {
         ${(_subTxt || _pagesTxt) ? `<span class="grafik-block-sub afv-item-sub">${esc(_subTxt)}${_pagesTxt}</span>` : ''}
       </div>
       <div class="afv-item-main">
-        <button class="grafik-btn-prw afv-item-prw-step${prvOn ? ' active' : ''}" style="margin-right:8px;" title="Preview: ét tryk = næste trin (PRW IN → … → PRW OUT)">${_fix('PRW OUT', prwLbl)}</button>
+        <button class="grafik-btn-prw afv-item-prw-step${prvOn ? ' active' : ''}" style="margin-right:8px;" title="Preview: ét tryk = næste trin (PRW IN → … → PRW OUT)">${_afvPrwBtnHTML(key, pages)}</button>
         <button class="grafik-btn-out afv-item-out" title="Sluk grafikken">&lt; OUT</button>
         <button class="grafik-btn-in afv-item-fire"${inDone ? ' disabled' : ''} title="${pages > 1 ? 'Ét tryk = næste side on air' : 'Kør valgt måde'}">${_fix('&gt; IN', inLbl)}</button>
       </div>
@@ -2142,6 +2143,44 @@ function _afvCtxFromEl(el) {
   return { p, mode };
 }
 
+// Fast knapbredde: en usynlig "bredeste tekst" stables under den aktuelle (CSS grid) → knappen skifter aldrig størrelse.
+function _afvBtnFix(widest, cur) {
+  return `<span class="afv-btn-fix"><span aria-hidden="true">${widest}</span><span>${cur}</span></span>`;
+}
+// PRW-knappens indhold: NÆSTE trin i PREVIEW — PRW IN → (PRW 2/3 → …) → PRW OUT.
+function _afvPrwBtnHTML(key, pages) {
+  const on = _afvPrvKey === key;
+  const lbl = !on ? 'PRW IN' : (_afvPrvPage < pages ? `PRW ${_afvPrvPage + 1}/${pages}` : 'PRW OUT');
+  return _afvBtnFix('PRW OUT', lbl);
+}
+// Opdatér KUN PRW-knapperne på stedet (tekst + active) — ingen fuld re-render, så et dobbeltklik på samme
+// blok stadig rammer det samme element.
+function _afvUpdatePrwBtns(container) {
+  const pool = _tvAfviklingPool();
+  (container || document).querySelectorAll('.afv-item').forEach(el => {
+    const b = el.querySelector('.afv-item-prw-step'); if (!b) return;
+    const p = pool.find(x => x.ref === el.dataset.ref);
+    b.innerHTML = _afvPrwBtnHTML(el.dataset.itemId, (p && p.pages) || 1);
+    b.classList.toggle('active', _afvPrvKey === el.dataset.itemId);
+  });
+}
+// Den MARKEREDE blok vises automatisk i PREVIEW (klik eller ↑/↓). Debounce, så en holdt pil ikke henter
+// grafikken igen og igen. Samme grafikfil allerede indlæst → runAnimationIN(slot) direkte (hurtigt tekst-skift);
+// ellers indlæses den, og ind-animationen spiller. PRW-knappen tager den ud / bladrer i info-sider som før.
+let _afvAutoPrvT = null;
+function _afvAutoPreview(el, container) {
+  clearTimeout(_afvAutoPrvT);
+  _afvAutoPrvT = setTimeout(() => {
+    if (!el || !el.isConnected || el.classList.contains('afv-item-missing')) return;
+    const key = el.dataset.itemId;
+    if (_afvPrvKey === key) return;            // vises allerede
+    const r = _afvCtxFromEl(el); if (!r || !r.p.prv) return;
+    _afvPrvKey = key; _afvPrvPage = 1;
+    _tvLoadPreviewStep(r.p.prv, container, null, r.p.slot);
+    _afvUpdatePrwBtns(container);
+  }, 150);
+}
+
 // Hvilken side af en info-række er ON AIR nu (1, 2, …) — 0 hvis rækkens boks ikke er on air.
 // _info_slot er "boks" (side 1) eller "boks.side" (fx "2.3").
 function _afvLivePage(p) {
@@ -2265,6 +2304,7 @@ function _afvNav(dir, extend) {
   cont.querySelectorAll('.afv-item').forEach(x => x.classList.toggle('selected', _afvMultiSel.has(x.dataset.itemId)));
   cont.querySelectorAll('.afv-grp-head.afv-grp-selected').forEach(x => x.classList.remove('afv-grp-selected'));
   el.scrollIntoView({ block: 'nearest' });
+  _afvAutoPreview(el, cont);   // markeret blok → vises i preview
 }
 // Numpad +/−: fyr den valgte grafik IN/OUT (makro vs rå respekteres).
 function _afvFireSel(out) {
@@ -2586,6 +2626,7 @@ function _wireTvAfvikling(container) {
       if (!pulje && _afvSel && _afvSel.itemId === id) _afvLastGrp = el.dataset.grp || _afvLastGrp;
       container.querySelectorAll('.afv-item').forEach(x => x.classList.toggle('selected', _afvMultiSel.has(x.dataset.itemId)));
       container.querySelectorAll('.afv-grp-head.afv-grp-selected').forEach(x => x.classList.remove('afv-grp-selected'));
+      if (_afvMultiSel.has(id)) _afvAutoPreview(el, container);   // markeret blok → vises i preview
     });
     // Dobbeltklik: lukket → åbn rettelse · åben → gem automatisk (hvis noget er ændret) og luk.
     el.addEventListener('dblclick', async e => {
