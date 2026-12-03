@@ -1769,7 +1769,7 @@ function _tvAfviklingHTML() {
         ${fields}
         <div class="afv-edit-bar">
           <select class="afv-item-mode" title="Køremåde">${modeOpts}</select>
-          <button class="grafik-btn-prw afv-item-copy" title="Kopiér grafik (bliver i GRAFIKKER — indsæt i en gruppe)">⧉</button>
+          <button class="grafik-btn-prw afv-item-copy" title="Kopiér grafik (bliver i hovedlisten — indsæt i en gruppe)">⧉</button>
           <button class="btn-sm save afv-edit-save" title="Gem rettelsen (dobbeltklik på blokken lukker og gemmer også)">GEM</button>
         </div>
       </div>`;
@@ -2127,7 +2127,7 @@ function _afvCopySel() {
   }
   if (!ref) return;
   _afvClip = { kind: 'item', ref, mode };
-  toast('Grafik kopieret — indsæt med Ctrl+V eller 📋 Indsæt (i GRAFIKKER eller en gruppe)', 'ok');
+  toast('Grafik kopieret — indsæt med Ctrl+V (i hovedlisten eller en gruppe)', 'ok');
   renderGrafik();   // vis 📋 Indsæt-knapperne
 }
 // Kopiér hele den markerede GRUPPE til klippebordet ({kind:'group',navn,items}). Indsættes med Ctrl+V som ny gruppe.
@@ -2149,7 +2149,7 @@ async function _afvPasteInto(grpId) {
 async function _afvPasteIntoPulje() {
   if (!_afvClip || _afvClip.kind !== 'item') return;
   afviklingPulje.push({ id: crypto.randomUUID(), ref: _afvClip.ref, mode: _afvClip.mode || '' });
-  await saveAfviklingPulje(); toast('Indsat i GRAFIKKER', 'ok'); renderGrafik();
+  await saveAfviklingPulje(); toast('Indsat i hovedlisten', 'ok'); renderGrafik();
 }
 // Ctrl+V: indsæt det kopierede — en GRAFIK i GRAFIKKER eller en gruppe, eller en hel GRUPPE som ny gruppe.
 async function _afvPasteClip() {
@@ -2206,7 +2206,7 @@ async function _afvRemoveSel() {
   afviklingPulje = afviklingPulje.filter(it => !(idSet.has(it.id) && !keep.has(it.id)));
   const puljeChanged = afviklingPulje.length !== pb;
   if (!grpChanged && !puljeChanged) {
-    toast('Grafikken er altid tilgængelig i GRAFIKKER — tøm selve subben/boksen hvis den ikke skal bruges', 'err'); return;
+    toast('Grafikken er altid tilgængelig i hovedlisten — tøm selve subben/boksen hvis den ikke skal bruges', 'err'); return;
   }
   _afvSel = null; _afvMultiSel = new Set(); _afvAnchorId = null;
   if (puljeChanged) await saveAfviklingPulje();
