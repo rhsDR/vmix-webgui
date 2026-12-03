@@ -1942,30 +1942,32 @@ function _tvAfviklingHTML() {
       const c = ed.c;
       let fields = '';
       if (ed.type === 'sub') {
+        // Hvert "som skrevet"-flueben står direkte UNDER det felt, det virker på.
         fields = `<div class="afv-edit-row">
-          <input class="form-input" data-afv-field="navn" value="${esc(c.navn)}" placeholder="Navn">
-          <input class="form-input" data-afv-field="titel" value="${esc(c.titel)}" placeholder="Titel">
+          <div class="afv-edit-col">
+            <input class="form-input" data-afv-field="navn" value="${esc(c.navn)}" placeholder="Navn">
+            ${_friCb('navn_fri', c.navn_fri, 'Som skrevet', 'Vis navnet præcis som skrevet (ellers VERSALER)')}
+          </div>
+          <div class="afv-edit-col">
+            <input class="form-input" data-afv-field="titel" value="${esc(c.titel)}" placeholder="Titel">
+            ${_friCb('titel_fri', c.titel_fri, 'Som skrevet', 'Vis titlen præcis som skrevet (ellers VERSALER)')}
+          </div>
           <select class="form-input afv-edit-sidevalg" data-afv-field="side" title="Hvilken side grafikken vises i">
             <option value="venstre"${c.side !== 'hojre' ? ' selected' : ''}>Venstre side</option>
             <option value="hojre"${c.side === 'hojre' ? ' selected' : ''}>Højre side</option>
           </select>
-        </div>
-        <div class="afv-edit-row afv-edit-fri">
-          ${_friCb('navn_fri', c.navn_fri, 'Navn som skrevet', 'Vis navnet præcis som skrevet (ellers VERSALER)')}
-          ${_friCb('titel_fri', c.titel_fri, 'Titel som skrevet', 'Vis titlen præcis som skrevet (ellers VERSALER)')}
         </div>`;
       } else if (ed.type === 'info') {
         const flere = c.sider.length > 1;
-        fields = `<div class="afv-edit-row afv-edit-fri">
-            ${_friCb('overskrift_fri', c.overskrift_fri, 'Overskrift som skrevet', 'Vis overskriften præcis som skrevet (ellers VERSALER)')}
-            ${_friCb('indhold_fri', c.indhold_fri, 'Indhold som skrevet', 'Vis indholdet (alle sider) præcis som skrevet (ellers VERSALER)')}
-          </div>`
-          + `<input class="form-input" data-afv-field="overskrift" value="${esc(c.overskrift)}" placeholder="Overskrift">`
+        // Overskriftens flueben under overskriften; indholdets under siderne (gælder alle sider).
+        fields = `<input class="form-input" data-afv-field="overskrift" value="${esc(c.overskrift)}" placeholder="Overskrift">`
+          + _friCb('overskrift_fri', c.overskrift_fri, 'Som skrevet', 'Vis overskriften præcis som skrevet (ellers VERSALER)')
           + c.sider.map((s, i) => `<div class="afv-edit-side">
               ${flere ? `<span class="afv-edit-sidelbl">SIDE ${i + 1}</span>` : ''}
               <textarea class="form-input" rows="2" data-afv-field="sidetekst:${i}" placeholder="${i ? 'Side ' + (i + 1) : 'Indhold'}">${esc(s)}</textarea>
               ${i > 0 ? `<button class="btn afv-edit-sidedel" data-side="${i}" title="Fjern side" style="padding:1px 8px;background:#2a1010;border:1px solid #4a2020;color:#ef4444;font-size:11px;">✕</button>` : ''}
             </div>`).join('')
+          + _friCb('indhold_fri', c.indhold_fri, flere ? 'Som skrevet (alle sider)' : 'Som skrevet', 'Vis indholdet (alle sider) præcis som skrevet (ellers VERSALER)')
           + (c.sider.length < (typeof INFO_MAX_SIDER !== 'undefined' ? INFO_MAX_SIDER : 5)
             ? `<button class="btn afv-edit-sideadd" style="display:inline-block;width:auto;align-self:flex-start;padding:5px 12px;font-size:12px;background:#222;border:1px solid #333;color:#bbb;">＋ Tilføj side</button>` : '');
       }

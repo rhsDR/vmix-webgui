@@ -1578,13 +1578,15 @@
       -webkit-user-select: text; -moz-user-select: text; user-select: text;   /* tekst i felterne kan markeres */
     }
     .afv-edit-row { display: flex; gap: 8px; }
-    .afv-edit-row .form-input { flex: 1; min-width: 0; }
+    .afv-edit-row > .form-input { flex: 1; min-width: 0; }
     .afv-edit-row .afv-edit-sidevalg { flex: 0 0 150px; }
     .afv-edit-side { display: flex; gap: 8px; align-items: flex-start; }
     .afv-edit-side textarea { flex: 1; min-width: 0; resize: vertical; }
     .afv-edit-sidelbl { font-size: 13px; font-weight: 600; color: #aaa; letter-spacing: .5px; padding-top: 9px; min-width: 56px; }
     .afv-edit-bar { display: flex; gap: 8px; align-items: center; }
-    .afv-edit-fri { gap: 18px; }
+    .afv-edit-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+    .afv-edit-row .afv-edit-sidevalg { align-self: flex-start; }
+    .afv-item-edit > .sub-fri { align-self: flex-start; }
     /* Fast knapbredde: usynlig "bredeste tekst" + aktuel tekst i samme grid-celle → knappen skifter aldrig størrelse. */
     .afv-btn-fix { display: inline-grid; justify-items: center; }
     .afv-btn-fix > span { grid-area: 1 / 1; }
