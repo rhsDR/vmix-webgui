@@ -1561,8 +1561,20 @@
     .afv-item .grafik-block-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
     .afv-item-sub { color: #9a9a9a; font-size: 14px; }   /* type · plads — tydeligere end før (#777) */
     .afv-item-main { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
-    .afv-item-ctrls { display: none; gap: 6px; flex-shrink: 0; align-items: center; }
-    .afv-item.expanded .afv-item-ctrls { display: flex; }
+    /* Rettefelt (dobbeltklik): fuld bredde under navnelinjen; IN/OUT/PRW bliver på deres plads ovenover. */
+    .afv-item.editing { flex-wrap: wrap; }
+    .afv-item-edit {
+      flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 2px 24px;
+      -webkit-user-select: text; -moz-user-select: text; user-select: text;   /* tekst i felterne kan markeres */
+    }
+    .afv-edit-row { display: flex; gap: 8px; }
+    .afv-edit-row .form-input { flex: 1; min-width: 0; }
+    .afv-edit-row .afv-edit-sidevalg { flex: 0 0 150px; }
+    .afv-edit-side { display: flex; gap: 8px; align-items: flex-start; }
+    .afv-edit-side textarea { flex: 1; min-width: 0; resize: vertical; }
+    .afv-edit-sidelbl { font-size: 13px; font-weight: 600; color: #aaa; letter-spacing: .5px; padding-top: 9px; min-width: 56px; }
+    .afv-edit-bar { display: flex; gap: 8px; align-items: center; }
+    .afv-edit-bar .afv-edit-save { margin-left: auto; }
     .afv-item.selected { outline: 2px solid #ff9d2e; outline-offset: -1px; }
     .afv-grp-head.afv-grp-selected { outline: 2px solid #ff9d2e; outline-offset: -2px; border-radius: 6px; }
     /* On air: HELE blokken lysegrå (ingen grøn kant/ring). Kun baggrunden ændres, så type-farvebjælken til
