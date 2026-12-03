@@ -63,7 +63,7 @@
   <a href="#ticker">Ticker</a>
   <a href="#credits">Credits (rulletekst)</a>
   <div class="grp">Afvikling</div>
-  <a href="#afvikling">GRAFIK — afvikling</a>
+  <a href="#afvikling">AFVIKLING</a>
   <a href="#makroer">Makroer</a>
   <div class="grp">Opsætning</div>
   <a href="#setup">GRAFIK SETUP</a>
@@ -118,7 +118,7 @@
   <table>
     <tr><th>Type</th><th>Bruges til</th><th>Faner / indhold</th></tr>
     <tr><td><b>Kampdag</b></td><td>Sport med kampe, stilling, kommentator-bokse, lineup</td><td>Kampe, stamdata, dashboard + hele kampdag-grafikken (indbyggede grafikker)</td></tr>
-    <tr><td><b>TV</b></td><td>Programmer (fx Super Showet)</td><td>SUBS, INFO, TICKER, CREDITS, GRAFIK, GRAFIK SETUP. Bruger <b>egne (custom) grafikker</b></td></tr>
+    <tr><td><b>TV</b></td><td>Programmer (fx Super Showet)</td><td>SUBS, INFO, TICKER, CREDITS, AFVIKLING, GRAFIK SETUP. Bruger <b>egne (custom) grafikker</b></td></tr>
   </table>
   <div class="box warn">Hvert projekt har sit eget indhold og sine egne overlays. Indhold deles <b>ikke</b> mellem projekter, og TV-projekter loader ikke kampdags indbyggede grafikker.</div>
 </section>
@@ -127,14 +127,14 @@
   <h2>Fanerne (TV-projekt)</h2>
   <table>
     <tr><th>Fane</th><th>Hvad den gør</th></tr>
-    <tr><td><b>SUBS</b></td><td>Opret/redigér subs (navn + titel, venstre/højre side) med et live-preview ved siden af + gem vMix Call-links.</td></tr>
-    <tr><td><b>INFO</b></td><td>Skriv info-bokse (overskrift + indhold, maks 3 linjer).</td></tr>
+    <tr><td><b>SUBS</b></td><td>Opret/redigér subs (navn + titel, venstre/højre side, "som skrevet") med et live-preview ved siden af + gem vMix Call-links. Klik markerer, dobbeltklik retter.</td></tr>
+    <tr><td><b>INFO</b></td><td>Skriv info-bokse (overskrift + indhold, maks 3 linjer pr. side, op til 5 sider). Klik markerer, dobbeltklik retter.</td></tr>
     <tr><td><b>TICKER</b></td><td>Rulletekst i bunden.</td></tr>
     <tr><td><b>CREDITS</b></td><td>Rulletekst til sluttekster (roller + navne).</td></tr>
-    <tr><td><b>GRAFIK</b></td><td>Selve afviklingen: sæt grafik på/af live, kør makroer. (Se <a href="#afvikling">Afvikling</a>.)</td></tr>
-    <tr><td><b>GRAFIK SETUP</b></td><td>Opsætning: overlay-komponist, egne grafikker, grafik-agent, font-upload.</td></tr>
+    <tr><td><b>AFVIKLING</b></td><td>Selve afviklingen: hele rundownen — sæt grafik på/af live, preview, ret tekst direkte. (Se <a href="#afvikling">Afvikling</a>.)</td></tr>
+    <tr><td><b>GRAFIK SETUP</b></td><td>Opsætning: overlay-komponist, egne grafikker, grafik-agent, font-upload, <b>makroer</b> og <b>Companion-links</b>.</td></tr>
   </table>
-  <p class="muted">Indholdsfanerne (SUBS/INFO/TICKER/CREDITS) er hvor du skriver <i>teksten</i>. Selve af-/påsætningen på skærmen sker i <b>GRAFIK</b>-fanen.</p>
+  <p class="muted">Indholdsfanerne (SUBS/INFO/TICKER/CREDITS) er hvor du skriver <i>teksten</i>. Selve af-/påsætningen på skærmen sker i <b>AFVIKLING</b>-fanen.</p>
 </section>
 
 <section id="arbejdsgang">
@@ -143,7 +143,7 @@
   <ol>
     <li><b>Før udsendelsen:</b> skriv dit indhold i indholdsfanerne — navne i <b>SUBS</b>, info i <b>INFO</b>, rulletekst i <b>TICKER</b>, sluttekster i <b>CREDITS</b>. Alt gemmes pr. projekt.</li>
     <li><b>Tjek opsætningen</b> (gøres typisk én gang): at grafikkerne ligger på de rigtige overlays i <a href="#komponist">Overlay-komponisten</a>, og at browser-kilderne er sat op i vMix.</li>
-    <li><b>Under udsendelsen:</b> gå i <b>GRAFIK</b>-fanen. Brug <b>PRW</b> til at tjekke en grafik i preview, og <span class="btn in">&gt; IN</span> / <span class="btn out">&lt; OUT</span> til at sætte den på/af live.</li>
+    <li><b>Under udsendelsen:</b> gå i <b>AFVIKLING</b>-fanen. Klik på (eller pil hen til) en grafik for at se den i preview, og brug <span class="btn in">&gt; IN</span> / <span class="btn out">&lt; OUT</span> — eller <kbd>Numpad +</kbd> / <kbd>Numpad −</kbd> — til at sætte den på/af live.</li>
     <li>Skal det gå stærkt, så bind de hyppige handlinger på <a href="#companion">Companion</a>-knapper.</li>
   </ol>
   <div class="box tip">Du kan sagtens rette en tekst <i>mens</i> grafikken er på skærmen — den opdaterer live. Du behøver ikke tage den af og på igen.</div>
@@ -156,12 +156,13 @@
     <li>Gå i <b>SUBS</b>-fanen → klik <b>＋ Tilføj sub</b> for hver plads du mangler. Den nye plads åbner <b>direkte i redigering</b> med markøren i Navn-feltet (og får det laveste ledige nummer).</li>
     <li>Skriv navn + titel. <b>Klik</b> på en række for at markere den (orange kant). Vil du rette en eksisterende sub, så <b>dobbeltklik</b> på rækken.</li>
     <li>Vælg <span class="pill">VENSTRE</span> eller <span class="pill">HØJRE</span> side — grafikken spejlvendes til den side, men teksten forbliver læsbar.</li>
+    <li>Navnet får automatisk stort forbogstav i hvert ord; <b>titlen gemmes præcis som du skriver den</b>. På skærmen vises begge med <b>VERSALER</b> — sæt flueben i <b>"Som skrevet"</b> under Navn eller Titel for at vise netop det felt som skrevet (fx med små bogstaver).</li>
     <li>Tryk <b>GEM</b> — feltet bliver stående åbent, så du kan rette videre. <b>Dobbeltklik</b> på rækken igen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>RYD</b> tømmer felterne. <b>🗑</b> ud for en række fjerner den sub-plads igen.</li>
   </ol>
   <div class="box tip">Side-valget (venstre/højre) opdateres også live hos andre operatører og på overlayet — ingen genindlæsning nødvendig.</div>
 
   <h3>Preview-vindue</h3>
-  <p>Til højre i SUBS-fanen er et <b>preview-vindue</b> der viser din sub i projektets sub-grafik. <b>Klik på en sub</b> for at se den — og mens du <b>redigerer</b> en sub, opdateres preview'et <b>live mens du skriver</b>. Preview'et er kun til dig: det rører aldrig det der er på skærmen (on air).</p>
+  <p>Til højre i SUBS-fanen er et <b>preview-vindue</b> der viser din sub i projektets sub-grafik. <b>Klik på en sub</b> for at se den — og mens du <b>retter</b> en sub (dobbeltklik), opdateres preview'et <b>live mens du skriver</b>. Preview'et er kun til dig: det rører aldrig det der er på skærmen (on air).</p>
 
   <h3>vMix Call-links</h3>
   <p>Under preview'et er der <b>8 felter til vMix Call-links</b>. Her indsætter du de rå gæste-URL'er fra vMix (til fjern-gæster/opkald) og kopierer dem med ⎘-knappen. De er <b>kun link-opbevaring</b> — ikke subs, og de optræder ikke i afviklingen.</p>
@@ -185,15 +186,16 @@
     <li>Tryk <b>GEM</b> på boksen — den bliver stående åben. <b>Dobbeltklik</b> på boksen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. Vil du rette en boks igen, så <b>dobbeltklik</b> på den (klik markerer den med orange kant).</li>
     <li>Sæt den på i <b>AFVIKLING</b> med <span class="btn in">&gt; IN</span> / <span class="btn out">&lt; OUT</span>.</li>
   </ol>
+  <p>På skærmen vises overskrift og indhold med <b>VERSALER</b>. Sæt flueben i <b>"Som skrevet"</b> ved Overskrift eller Indhold for at vise netop det felt præcis som skrevet (Indhold gælder alle sider).</p>
   <div class="box tip">Linjeskift i teksten respekteres. Vil du have alt på én linje, så lad være med at trykke <kbd>Enter</kbd> midt i. Retter du teksten mens boksen er på skærmen, opdateres den live.</div>
   <ul>
-    <li><b>✕ Slet</b> på en boks fjerner den enkelte boks.</li>
+    <li><b>🗑</b> på en boks fjerner den enkelte boks.</li>
     <li><b>✕ Slet alle</b> øverst fjerner alle info-bokse i projektet (kan ikke fortrydes).</li>
   </ul>
   <h3>Flere sider (lang tekst)</h3>
   <p>Er der mere tekst end der kan være på én skærm, så klik <b>＋ Tilføj side</b> inde i boksen (op til 5 sider). Hver side er sit eget 3-linjers felt med egen tegntæller.</p>
   <p>I <b>AFVIKLING</b> tager den grønne knap ét trin ad gangen: <span class="btn in">&gt; IN</span> → <span class="btn in">2/3</span> → <span class="btn in">3/3</span>. Knappen viser hvad næste tryk gør; overskriften bliver stående og indholdet skifter blødt mens grafikken er på skærmen. <span class="btn out">&lt; OUT</span> slukker når som helst.</p>
-  <p><b>PRW</b> er den samme afvikling, bare i <b>preview-ruden</b>: PRW → PRW 2 → … → PRW UD. Den rører ikke det der er på skærmen.</p>
+  <p><b>PRW</b> er den samme afvikling, bare i <b>preview-ruden</b>: PRW IN → PRW 2/3 → PRW 3/3 → PRW OUT. Den rører ikke det der er på skærmen.</p>
   <div class="box tip">Operatøren styrer selv tempoet: tryk den grønne knap videre når seeren har læst siden. Samme ét-tryks-afvikling kan lægges på en <a href="#companion">Companion</a>-knap (<code>value=step</code>) — så walker én fysisk knap siderne.</div>
   <p class="muted">Info vises på det/de overlay(s) hvor info-grafikken er placeret (typisk Master). Vil du have info på flere overlays, skal info-grafikken sættes op på hvert af dem i <a href="#komponist">komponisten</a>.</p>
 </section>
@@ -277,10 +279,12 @@
     <li><b>Egne grafikker</b> — opret/redigér/slet dine grafikker; vælg DATAKILDE (sub/info/ticker/credit).</li>
     <li><b>Grafik-agent</b> — få AI til at lave grafik for dig.</li>
     <li><b>Fonte</b> — upload dine egne skrifttyper.</li>
+    <li><b>MAKROER</b> (TV) — byg og ret makroer (se <a href="#makroer">Makroer</a>).</li>
+    <li><b>COMPANION</b> (TV) — alle Companion-links til subs, info, egne grafikker og makroer, klar til at kopiere (se <a href="#companion">Companion</a>).</li>
   </ul>
 
   <h3 id="datakilde">Hvad betyder DATAKILDE?</h3>
-  <p>Når du opretter/redigerer en egen grafik, vælger du en <b>datakilde</b>. Den bestemmer <b>hvilken slags projekt-data grafikken henter</b> — og dermed <b>hvor grafikken ligger i afviklingen</b> (GRAFIK-fanen).</p>
+  <p>Når du opretter/redigerer en egen grafik, vælger du en <b>datakilde</b>. Den bestemmer <b>hvilken slags projekt-data grafikken henter</b> — og dermed <b>hvordan grafikken optræder i afviklingen</b> (AFVIKLING-fanen).</p>
   <table>
     <tr><th>Valg</th><th>Betyder</th></tr>
     <tr><td><b>Ingen / Custom</b></td><td>Henter ingen projektdata — selvstændig grafik (fast tekst/billede). Optræder i AFVIKLING-rundownen og tændes/slukkes som én grafik.</td></tr>
@@ -333,7 +337,7 @@
     <li><b>Eksportér</b> som HTML.</li>
     <li>Brug HTML'en som en egen grafik — fx ved at give filen til <a href="#agent">agenten</a>, som kobler datakilder (sub/info/…) på, så den kan hente projektets tekst.</li>
   </ol>
-  <div class="box tip">Editoren er til design/opsætning — ikke noget du bruger live under en udsendelse. Den færdige grafik afvikles bagefter fra <b>GRAFIK</b>-fanen som alle andre.</div>
+  <div class="box tip">Editoren er til design/opsætning — ikke noget du bruger live under en udsendelse. Den færdige grafik afvikles bagefter fra <b>AFVIKLING</b>-fanen som alle andre.</div>
 </section>
 
 <section id="fonte">
