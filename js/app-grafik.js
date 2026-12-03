@@ -1816,12 +1816,10 @@ function _tvAfviklingHTML() {
   }).join('');
 
   return `
-    <div class="grafik-section-head" style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px;">
-      AFVIKLING
+    <div style="display:flex;justify-content:flex-end;margin:2px 0 8px;">
       <button class="grafik-btn-prw afv-grp-ny" style="padding:4px 10px;font-size:11px;border-radius:4px;">＋ Ny gruppe</button>
     </div>
     <div class="afv-pulje">
-      <div class="afv-pulje-head">GRAFIKKER</div>
       <div class="afv-item-list afv-pulje-list" id="afv-pulje">${puljeRows}</div>
     </div>
     <div id="afv-grupper">${grpHTML || '<div class="grafik-v2-empty">Ingen grupper endnu.</div>'}</div>`;
