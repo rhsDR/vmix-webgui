@@ -131,7 +131,6 @@ function _infoBoxDisplay(b, idx) {
           <span class="ticker-num" style="vertical-align:middle;">INFO ${idx + 1}</span>
           <span style="font-size:19px;font-weight:700;color:${b.overskrift ? '#f3f3f3' : '#777'};margin-left:10px;vertical-align:middle;">${esc(b.overskrift || '(uden overskrift)')}</span>
           <div style="position:absolute;top:-2px;right:0;display:flex;gap:2px;">
-            <button class="icon-btn" data-act="edit" title="Rediger">✏️</button>
             <button class="icon-btn" data-act="del" title="Slet">🗑</button>
           </div>
         </div>
@@ -178,13 +177,15 @@ function _infoBoxEdit(b, idx) {
           </div>
         </div>
         <div class="sub-actions" style="margin-top:10px;">
-          <button class="btn-sm save"   data-act="gem">GEM</button>
-          <button class="btn-sm cancel" data-act="annuller">ANNULLER</button>
+          <button class="btn-sm save"   data-act="gem" title="Gem (dobbeltklik på boksen lukker og gemmer også)">GEM</button>
           <button class="btn-sm reset"  data-act="ryd" title="Ryd denne bloks indhold (nulstil til 1 side)">RYD</button>
         </div>
       </div>
     </div>`;
 }
+
+const _INFO_IGN = 'input, select, textarea, button, label';
+let _infoSel = '';   // id på den markerede info-boks (orange kant), overlever re-render
 
 function renderInfo() {
   const list = document.getElementById('infoList');
@@ -204,9 +205,32 @@ function renderInfo() {
     const box = infoBokse.find(b => b.id === id);
     if (!box) return;
 
-    // DISPLAY-mode: blyant → edit, skraldespand → slet blok.
+    // Betjening som i afviklingen: klik = markér (orange kant) · dobbeltklik = åbn rettelse · dobbeltklik
+    // igen = luk (gemmer automatisk, hvis noget er ændret). GEM gemmer og lader boksen stå åben.
+    card.title = 'Dobbeltklik for at rette';
+    if (id === _infoSel) card.classList.add('selected');
+    card.addEventListener('click', e => {
+      if (e.target.closest(_INFO_IGN)) return;
+      _infoSel = id;
+      list.querySelectorAll('[data-box].selected').forEach(x => x.classList.remove('selected'));
+      card.classList.add('selected');
+    });
+    card.addEventListener('dblclick', async e => {
+      if (e.target.closest(_INFO_IGN)) return;
+      _infoSel = id;
+      if (!box.editMode) {
+        box.editMode = true; renderInfo();
+        const f = [...document.querySelectorAll('#infoList [data-box]')].find(x => x.dataset.box === id);
+        const inp = f && f.querySelector('[data-field="overskrift"]'); if (inp) inp.focus();
+        return;
+      }
+      box.editMode = false;
+      if (_infoDirty.has(id)) { try { await saveInfoBokse('Gemt ✓'); } catch { toast('Fejl ved gem', 'err'); } }
+      renderInfo();
+    });
+
+    // DISPLAY-mode: skraldespand → slet blok (rettelse åbnes med dobbeltklik).
     if (!box.editMode) {
-      card.querySelector('[data-act="edit"]').addEventListener('click', () => { box.editMode = true; renderInfo(); });
       card.querySelector('[data-act="del"]').addEventListener('click', async () => {
         if (!confirm('Slet denne info-boks?')) return;
         _infoDeleted.add(id); _infoDirty.delete(id);
@@ -250,13 +274,9 @@ function renderInfo() {
       _infoDirty.add(box.id); renderInfo(); // bliver i edit-mode, felter ryddet
     });
     card.querySelector('[data-act="gem"]').addEventListener('click', async () => {
-      box.editMode = false;
+      // GEM: boksen bliver stående åben (luk med dobbeltklik).
       try { await saveInfoBokse('Gemt ✓'); } catch { toast('Fejl ved gem', 'err'); }
       renderInfo();
-    });
-    card.querySelector('[data-act="annuller"]').addEventListener('click', () => {
-      box.editMode = false; _infoDirty.delete(box.id);
-      refreshInfo(); // genindlæs fra DB → kasser ikke-gemte ændringer
     });
   });
 }

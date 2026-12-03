@@ -990,6 +990,11 @@
       padding-bottom: 6px;
       border-bottom: 1px solid #222;
     }
+    /* SUBS + INFO: klik = markér (orange kant, som i afviklingen) · dobbeltklik = ret. Ingen tekst-markering
+       ved dobbeltklik i visning; felterne i rettelse kan stadig markeres. */
+    .sub-row.selected, #infoList .ticker-block.selected { outline: 2px solid #ff9d2e; outline-offset: -1px; }
+    .sub-row, #infoList .ticker-block { -webkit-user-select: none; user-select: none; }
+    .sub-row input, .sub-row select, #infoList .ticker-block input, #infoList .ticker-block textarea { -webkit-user-select: text; user-select: text; }
     .sub-row {
       display: flex;
       align-items: center;

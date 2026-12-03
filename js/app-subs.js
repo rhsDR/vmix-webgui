@@ -66,6 +66,35 @@ function rerenderVmixCall(i) {
 // "Som skrevet"-flueben (navn_fri/titel_fri) findes KUN i TV-projekter — Kampdag er uændret.
 function _subFriTV() { return typeof projektType !== 'undefined' && projektType === 'tv'; }
 
+// ── Betjening som i afviklingen (alle projekter): klik = markér (orange kant) · dobbeltklik = åbn rettelse ·
+//    dobbeltklik igen = luk (gemmer automatisk hvis noget er ændret). GEM gemmer og lader feltet stå åbent.
+const _SUB_IGN = 'input, select, textarea, button, label';
+let _subSel = '';   // id på den markerede række ('sub-3' / 'vcall-2'), overlever re-render
+function _subRowSelect(row) {
+  row.title = 'Dobbeltklik for at rette';
+  if (row.id === _subSel) row.classList.add('selected');
+  row.addEventListener('click', e => {
+    if (e.target.closest(_SUB_IGN)) return;
+    _subSel = row.id;
+    document.querySelectorAll('.sub-row.selected').forEach(x => { if (x !== row) x.classList.remove('selected'); });
+    row.classList.add('selected');
+  });
+}
+function _subRowDbl(row, obj, openBuf, isDirty, save, rerender) {
+  row.addEventListener('dblclick', async e => {
+    if (e.target.closest(_SUB_IGN)) return;
+    _subSel = row.id;
+    if (!obj.editMode) {
+      obj.buf = openBuf(); obj.editMode = true; rerender();
+      const f = document.querySelector('#' + row.id + ' .navn-input'); if (f) f.focus();
+    } else if (isDirty()) {
+      await save();                       // gem-funktionen lukker rettelsen
+    } else {
+      obj.editMode = false; rerender();
+    }
+  });
+}
+
 function buildSubRow(i) {
   const s   = subs[i];
   const row = document.createElement('div');
@@ -88,8 +117,7 @@ function buildSubRow(i) {
         </div>` : ''}
       </div>
       <div class="sub-actions">
-        <button class="btn-sm save"   id="sg-${i}">GEM</button>
-        <button class="btn-sm cancel" id="sa-${i}">ANNULLER</button>
+        <button class="btn-sm save"   id="sg-${i}" title="Gem (dobbeltklik på rækken lukker og gemmer også)">GEM</button>
         <button class="btn-sm reset"  id="sr-${i}">RYD</button>
       </div>`;
     row.querySelector('#sn-' + i).addEventListener('input',  e => { s.buf.navn  = e.target.value; });
@@ -101,8 +129,7 @@ function buildSubRow(i) {
     }
     titleCaseInput(row.querySelector('#sn-' + i), s.buf, 'navn');
     // Titlen får IKKE automatisk stort forbogstav i hvert ord (alle projekter) — den gemmes som skrevet.
-    row.querySelector('#sg-' + i).addEventListener('click',  () => saveSubRow(i));
-    row.querySelector('#sa-' + i).addEventListener('click',  () => { s.editMode = false; rerenderSub(i); });
+    row.querySelector('#sg-' + i).addEventListener('click',  () => saveSubRow(i, true));   // GEM: bliv åben
     row.querySelector('#sr-' + i).addEventListener('click',  () => {
       s.buf.navn = ''; s.buf.titel = '';
       row.querySelector('#sn-' + i).value = '';
@@ -117,14 +144,19 @@ function buildSubRow(i) {
       <span class="sub-text ${hasData ? '' : 'empty'}">${hasData
         ? `<span class="sub-navn">${esc(s.navn)}</span><span class="sub-titel">${esc(s.titel)}</span>`
         : '—'}</span>
-      <span class="sub-side-tag" title="Side" style="font-size:11px;font-weight:600;letter-spacing:1px;color:#93c5fd;background:#15243a;border:1px solid #2d4a6a;border-radius:4px;padding:2px 8px;flex-shrink:0;">${(s.side || 'venstre') === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>
-      <button class="icon-btn" id="seb-${i}" title="Rediger">✏️</button>`;
-    row.querySelector('#seb-' + i).addEventListener('click', () => {
-      s.buf = { navn: s.navn, titel: s.titel, side: s.side || 'venstre', navn_fri: !!s.navn_fri, titel_fri: !!s.titel_fri };
-      s.editMode = true;
-      rerenderSub(i);
-    });
+      <span class="sub-side-tag" title="Side" style="font-size:11px;font-weight:600;letter-spacing:1px;color:#93c5fd;background:#15243a;border:1px solid #2d4a6a;border-radius:4px;padding:2px 8px;flex-shrink:0;">${(s.side || 'venstre') === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>`;
   }
+  _subRowSelect(row);
+  _subRowDbl(row, s,
+    () => ({ navn: s.navn, titel: s.titel, side: s.side || 'venstre', navn_fri: !!s.navn_fri, titel_fri: !!s.titel_fri }),
+    () => {
+      const b = s.buf || {};
+      return (b.navn || '') !== (s.navn || '') || (b.titel || '') !== (s.titel || '')
+        || (b.side || 'venstre') !== (s.side || 'venstre')
+        || (_subFriTV() && (!!b.navn_fri !== !!s.navn_fri || !!b.titel_fri !== !!s.titel_fri));
+    },
+    () => saveSubRow(i),
+    () => rerenderSub(i));
   return row;
 }
 
@@ -152,6 +184,8 @@ function buildVmixCallRow(i) {
     row.querySelector('#vccol-' + i).addEventListener('click', () => {
       c.collapsed = false; rerenderVmixCall(i);
     });
+    _subRowSelect(row);
+    if (!kampBruger) _vcRowDbl(row, i);
     return row;
   }
 
@@ -171,8 +205,7 @@ function buildVmixCallRow(i) {
         </select>
       </div>
       <div class="sub-actions">
-        <button class="btn-sm save"   id="vcg-${i}">GEM</button>
-        <button class="btn-sm cancel" id="vca-${i}">ANNULLER</button>
+        <button class="btn-sm save"   id="vcg-${i}" title="Gem (dobbeltklik på rækken lukker og gemmer også)">GEM</button>
         <button class="btn-sm reset"  id="vcr-${i}">RYD</button>
       </div>`;
     row.querySelector('#vcn-'  + i).addEventListener('input', e => { c.buf.navn  = e.target.value; });
@@ -182,8 +215,7 @@ function buildVmixCallRow(i) {
     row.querySelector('#vcl-'  + i).addEventListener('input', e => { c.buf.link  = e.target.value; });
     row.querySelector('#vcs-'  + i).addEventListener('change', e => { c.buf.side = e.target.value; });
     row.querySelector('#vccp-' + i).addEventListener('click', () => copyText(row.querySelector('#vcl-' + i).value));
-    row.querySelector('#vcg-'  + i).addEventListener('click', () => saveVmixCallRow(i));
-    row.querySelector('#vca-'  + i).addEventListener('click', () => { c.editMode = false; rerenderVmixCall(i); });
+    row.querySelector('#vcg-'  + i).addEventListener('click', () => saveVmixCallRow(i, true));   // GEM: bliv åben
     row.querySelector('#vcr-'  + i).addEventListener('click', () => {
       c.buf.navn = ''; c.buf.titel = ''; c.buf.link = '';
       row.querySelector('#vcn-' + i).value = '';
@@ -200,7 +232,6 @@ function buildVmixCallRow(i) {
             ? `<span class="sub-navn">${esc(c.navn)}</span><span class="sub-titel">${esc(c.titel)}</span><span class="sub-link-row"><span class="sub-link" title="${esc(c.link)}">${esc(c.link) || ''}</span><button class="copy-btn icon-btn" id="vccp2-${i}" title="Kopiér link">⎘</button></span>`
             : '—'}</span>`}
       ${!kampBruger ? `<span class="sub-side-tag" title="Side" style="font-size:11px;font-weight:600;letter-spacing:1px;color:#93c5fd;background:#15243a;border:1px solid #2d4a6a;border-radius:4px;padding:2px 8px;flex-shrink:0;">${(c.side || 'venstre') === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>` : ''}
-      ${!kampBruger ? `<button class="icon-btn" id="vceb-${i}" title="Rediger">✏️</button>` : ''}
       <button class="icon-btn vmix-col-btn" id="vccol-${i}" title="Fold ind"><i class="collapse-arrow">▴</i></button>`;
     const colBtn = row.querySelector('#vccol-' + i);
     if (colBtn) colBtn.addEventListener('click', () => { c.collapsed = true; rerenderVmixCall(i); });
@@ -208,18 +239,26 @@ function buildVmixCallRow(i) {
     if (!kampBruger) {
       const cpBtn = row.querySelector('#vccp2-' + i);
       if (cpBtn) cpBtn.addEventListener('click', () => copyText(c.link));
-      const ebBtn = row.querySelector('#vceb-' + i);
-      if (ebBtn) ebBtn.addEventListener('click', () => {
-        c.buf = { navn: c.navn, titel: c.titel, link: c.link, side: c.side || 'venstre' };
-        c.editMode = true;
-        rerenderVmixCall(i);
-      });
     }
   }
+  _subRowSelect(row);
+  if (!kampBruger || c.editMode) _vcRowDbl(row, i);
   return row;
 }
+function _vcRowDbl(row, i) {
+  const c = vmixCalls[i];
+  _subRowDbl(row, c,
+    () => ({ navn: c.navn, titel: c.titel, link: c.link, side: c.side || 'venstre' }),
+    () => {
+      const b = c.buf || {};
+      return (b.navn || '') !== (c.navn || '') || (b.titel || '') !== (c.titel || '')
+        || (b.link || '') !== (c.link || '') || (b.side || 'venstre') !== (c.side || 'venstre');
+    },
+    () => saveVmixCallRow(i),
+    () => rerenderVmixCall(i));
+}
 
-async function saveSubRow(i) {
+async function saveSubRow(i, keepOpen) {
   const s = subs[i];
   s.navn  = s.buf.navn;
   s.titel = s.buf.titel;
@@ -229,7 +268,7 @@ async function saveSubRow(i) {
   if (_fri) { s.navn_fri = !!s.buf.navn_fri; s.titel_fri = !!s.buf.titel_fri; }
   const _body = { navn: s.navn, titel: s.titel, side: s.side };
   if (_fri) { _body.navn_fri = s.navn_fri; _body.titel_fri = s.titel_fri; }
-  s.editMode = false;
+  s.editMode = !!keepOpen;   // GEM-knappen: feltet bliver stående åbent; dobbeltklik/afvikling: luk
   s.savePending = true;
   rerenderSub(i);
   try {
@@ -248,13 +287,13 @@ async function saveSubRow(i) {
   finally { s.savePending = false; }
 }
 
-async function saveVmixCallRow(i) {
+async function saveVmixCallRow(i, keepOpen) {
   const c = vmixCalls[i];
   c.navn  = c.buf.navn;
   c.titel = c.buf.titel;
   c.link  = c.buf.link;
   c.side  = c.buf.side || 'venstre';
-  c.editMode = false;
+  c.editMode = !!keepOpen;   // GEM-knappen: feltet bliver stående åbent; dobbeltklik: luk
   c.savePending = true;
   rerenderVmixCall(i);
   try {
@@ -387,7 +426,7 @@ function renderSubsTV() {
   prev.innerHTML =
     '<div class="subs-section-title" style="color:#9aa5b5">Preview</div>'
     + '<div class="subs-tv-preview-box"><iframe id="subPreviewFrame" class="subs-tv-preview-iframe"></iframe></div>'
-    + '<div class="subs-tv-preview-hint">Klik en sub for at se den — eller rediger, så opdateres preview mens du skriver.</div>';
+    + '<div class="subs-tv-preview-hint">Klik en sub for at se den — dobbeltklik for at rette (preview opdateres mens du skriver).</div>';
 
   // vMix Call-links-sektion — 8 faste felter (kun link + kopiér), under preview
   const secLinks = document.createElement('div');
