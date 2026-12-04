@@ -1347,6 +1347,18 @@ function renderGrafik() {
 // iframen. Hent HTML'en, injicér samme harness som on-air/agent-preview (fonts + __API_ORIGIN/
 // __PROJEKT_ID) og auto-kald runAnimationIN — ellers sidder grafikken bare skjult (intet sker).
 // __IS_PREVIEW=false → viser RIGTIGT projektdata (grafikken falder selv tilbage til demo hvis tom).
+// Preview-rammens indlæsning. _prvGen = løbenummer pr. indlæsning: en hentning, som en nyere har overhalet,
+// kasseres (ellers kunne en langsom, ældre hentning vinde), og rammen tæller kun som "indlæst", når dens
+// __PRV_GEN matcher (ikke et gammelt dokument, der er ved at blive udskiftet). _prvLoading = en hentning er i gang.
+let _prvGen = 0, _prvLoading = false;
+function _prvWarm(f, url) {
+  try {
+    const w = f && f.contentWindow;
+    return !!(w && !_prvLoading && f.dataset.prvLoaded === url && f.dataset.prvGen
+      && String(w.__PRV_GEN) === f.dataset.prvGen && typeof w.runAnimationIN === 'function');
+  } catch (e) { return false; }   // fx direkte src (andet origin) → aldrig "indlæst"
+}
+
 // msg (valgfri) = vmixData-besked med panelets nyeste data (_afvPrvMsg) — sendes ind lige før runAnimationIN, så
 // preview ikke viser den (evt. 5 s CDN-cachede) tekst, grafikken selv hentede ved indlæsning.
 async function _tvLoadPreview(url, container, mode, slot, msg) {
@@ -1356,14 +1368,25 @@ async function _tvLoadPreview(url, container, mode, slot, msg) {
   // direkte (srcdoc = samme origin). Ellers reloader iframen (grafikken forsvinder brat), spiller ind
   // og så ud = "går af → kommer på → går af". Direkte OUT giver en ren ud-animation.
   if (mode === 'out' && f.dataset.prvLoaded === url) {
-    try { if (f.contentWindow && f.contentWindow.runAnimationOUT) f.contentWindow.runAnimationOUT(); } catch (e) {}
+    ++_prvGen; _prvLoading = false;   // en evt. igangværende indlæsning (ind) droppes
+    try {
+      const w = f.contentWindow;
+      if (w && w.__PRV_BOOTED === false) w.__PRV_SKIP = true;   // har endnu ikke spillet ind → spil slet ikke ind
+      else if (w && w.runAnimationOUT) w.runAnimationOUT();
+    } catch (e) {}
     return;
   }
+  const gen = ++_prvGen; _prvLoading = true;
   const origin = window.location.origin;
   const pid = aktivProjektId;
   let html = '';
   try { html = await fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + '_cb=' + Date.now(), { cache: 'no-store' }).then(r => r.text()); }
-  catch { f.removeAttribute('srcdoc'); f.src = url; return; } // fallback: direkte (uden auto-afspil)
+  catch {   // fallback: direkte (uden auto-afspil) — kun hvis ingen nyere indlæsning er startet imens
+    if (gen === _prvGen) { _prvLoading = false; f.removeAttribute('srcdoc'); f.src = url; delete f.dataset.prvGen; }
+    return;
+  }
+  if (gen !== _prvGen) return;   // en nyere indlæsning (eller PRW UD) er startet imens → den vinder
+  _prvLoading = false;
   const _ffCss = (typeof fontLib !== 'undefined' ? (fontLib || []) : [])
     .map(x => (typeof _fontFaceCss === 'function') ? _fontFaceCss(x) : '').filter(Boolean).join('');
   // slot sendes med, så preview viser NETOP rækkens sub/info (ikke demo/aktiv). Delay (600ms) giver
@@ -1372,20 +1395,24 @@ async function _tvLoadPreview(url, container, mode, slot, msg) {
   // Data-beskeden lægges i boot-scriptet (< escapes, så tekst med "</script>" ikke bryder scriptet) og sendes
   // SYNKRONT ind (dispatchEvent) lige før runAnimationIN → grafikkens cache har den nyeste tekst.
   const _msgJs = JSON.stringify(msg || null).replace(/</g, '\\u003c');
-  const _boot = `window.__PROJEKT_ID=${JSON.stringify(pid || '')};window.__API_ORIGIN=${JSON.stringify(origin)};window.__IS_PREVIEW=false;window.__PRV_MSG=${_msgJs};`;
+  // __PRV_SLOT/__PRV_MSG læses FØRST når opstarten afspiller (600 ms efter load): vælges en anden blok imens,
+  // opdaterer panelet blot de to (se _tvLoadPreviewStep) → den SENEST valgte vises, og der spilles ikke to gange.
+  // __PRV_SKIP = PRW UD inden afspilning → spil slet ikke ind.
+  const _boot = `window.__PROJEKT_ID=${JSON.stringify(pid || '')};window.__API_ORIGIN=${JSON.stringify(origin)};window.__IS_PREVIEW=false;`
+    + `window.__PRV_MSG=${_msgJs};window.__PRV_GEN=${gen};window.__PRV_SLOT=${_slotJs};window.__PRV_BOOTED=false;window.__PRV_SKIP=false;`;
   const _pushJs = `try{if(window.__PRV_MSG)window.dispatchEvent(new MessageEvent('message',{data:window.__PRV_MSG}));}catch(e){}`;
   // mode 'out' (kold — intet indlæst endnu): vis en REN ud-animation. Grafikkens indhold skjules mens
   // den bygger ind (visibility:hidden beholder layout/måling), afsløres så fuldt PÅ og spiller ud →
   // ingen synlig ind-animation, ingen off→on→off. mode null (PRW): spil blot ind som normalt.
   const _runJs = mode === 'out'
     ? `document.documentElement.style.visibility='hidden';`
-      + `window.addEventListener('load',function(){setTimeout(function(){` + _pushJs
-      + `try{window.runAnimationIN&&window.runAnimationIN(${_slotJs});}catch(e){}`
+      + `window.addEventListener('load',function(){setTimeout(function(){window.__PRV_BOOTED=true;` + _pushJs
+      + `try{window.runAnimationIN&&window.runAnimationIN(window.__PRV_SLOT);}catch(e){}`
       + `setTimeout(function(){document.documentElement.style.visibility='';`
       + `setTimeout(function(){try{window.runAnimationOUT&&window.runAnimationOUT();}catch(e){}},200);`
       + `},900);},600);});`
-    : `window.addEventListener('load',function(){setTimeout(function(){` + _pushJs
-      + `try{window.runAnimationIN&&window.runAnimationIN(${_slotJs});}catch(e){}},600);});`;
+    : `window.addEventListener('load',function(){setTimeout(function(){window.__PRV_BOOTED=true;if(window.__PRV_SKIP)return;` + _pushJs
+      + `try{window.runAnimationIN&&window.runAnimationIN(window.__PRV_SLOT);}catch(e){}},600);});`;
   const inject = `<link rel="stylesheet" href="${origin}/fonts.css"><style>${_ffCss}</style>`
     + `<script>${_boot}${_runJs}<\/script>`;
   // Funktion som erstatning: inject indeholder brugertekst (__PRV_MSG), og "$1"/"$&" i en tekst må ikke tolkes.
@@ -1393,6 +1420,7 @@ async function _tvLoadPreview(url, container, mode, slot, msg) {
   f.removeAttribute('src');
   f.srcdoc = doc.includes('__PROJEKT_ID') ? doc : inject + html;
   f.dataset.prvLoaded = url; // husk hvilken grafik der er indlæst → PRW UD kan spille ren ud-animation
+  f.dataset.prvGen = String(gen);
 }
 
 // Glat preview-step: er info-grafikken ALLEREDE indlæst i preview-iframen (persisterer på tværs af
@@ -1400,14 +1428,20 @@ async function _tvLoadPreview(url, container, mode, slot, msg) {
 // on-air). Ellers kold-indlæs via _tvLoadPreview. msg = frisk data (se _afvPrvMsg), sendes ind før runAnimationIN.
 function _tvLoadPreviewStep(url, container, mode, slot, msg) {
   const f = (container || document).querySelector('.grafik-preview-iframe');
-  // Kun "indlæst", når grafikkens funktioner faktisk findes — midt i en indlæsning (fx hurtig ↑/↓ i afviklingen)
-  // findes de ikke endnu, og så indlæses den forfra med den rigtige plads i stedet for at intet sker.
-  let loaded = false;
-  try { loaded = !!(f && f.dataset.prvLoaded === url && f.contentWindow && typeof f.contentWindow.runAnimationIN === 'function'); } catch (e) {}
-  if (loaded) {
+  // Kun "indlæst", når det er DENNE indlæsnings dokument, og grafikkens funktioner findes (_prvWarm). Midt i en
+  // indlæsning (fx hurtig ↑/↓ i afviklingen) startes en ny — den nyeste vinder.
+  if (_prvWarm(f, url)) {
     try {
-      if (mode === 'out') { if (f.contentWindow.runAnimationOUT) f.contentWindow.runAnimationOUT(); }
-      else { _prvDispatch(f, msg); if (f.contentWindow.runAnimationIN) f.contentWindow.runAnimationIN(String(slot || '')); }
+      const w = f.contentWindow;
+      if (w.__PRV_BOOTED === false) {
+        // Indlæst, men opstarten har endnu ikke spillet sin første plads (venter 600 ms): skift blot HVAD den
+        // skal vise — så spilles den senest valgte, og kun én gang.
+        if (mode === 'out') w.__PRV_SKIP = true;
+        else { w.__PRV_SLOT = String(slot || ''); w.__PRV_SKIP = false; if (msg) w.__PRV_MSG = w.JSON.parse(JSON.stringify(msg)); }
+        return;
+      }
+      if (mode === 'out') { if (w.runAnimationOUT) w.runAnimationOUT(); }
+      else { _prvDispatch(f, msg); if (w.runAnimationIN) w.runAnimationIN(String(slot || '')); }
     } catch (e) {}
     return;
   }
@@ -1415,9 +1449,15 @@ function _tvLoadPreviewStep(url, container, mode, slot, msg) {
 }
 // Send en vmixData-besked SYNKRONT ind i preview-rammen (srcdoc = samme origin) — så den ligger i grafikkens
 // cache, før runAnimationIN kaldes. JSON-kopi: grafikken får sine egne objekter (ingen deling med panelet).
+// __PRV_MSG opdateres også, så opstartens afspilning (hvis den ikke er sket endnu) bruger den nyeste tekst.
 function _prvDispatch(f, msg) {
   if (!f || !msg) return;
-  try { const w = f.contentWindow; w.dispatchEvent(new w.MessageEvent('message', { data: w.JSON.parse(JSON.stringify(msg)) })); } catch (e) {}
+  try {
+    const w = f.contentWindow;
+    const data = w.JSON.parse(JSON.stringify(msg));
+    w.__PRV_MSG = data;
+    w.dispatchEvent(new w.MessageEvent('message', { data }));
+  } catch (e) {}
 }
 
 // TV: projektets egne (indlejrede) grafikker som rækker {cat,trig,name,color,prv}. Bruges af ALLE AF og Companion.
@@ -1586,6 +1626,7 @@ function renderGrafikTV(container) {
     const _inp = _el && [..._el.querySelectorAll('[data-afv-field]')].find(x => x.dataset.afvField === _afvFoc.f);
     if (_inp) { _inp.focus(); try { if (_afvFoc.s != null) _inp.setSelectionRange(_afvFoc.s, _afvFoc.e); } catch (e) {} }
   }
+  _afvPrvSync(container);  // den viste blok rettet et andet sted → PREVIEW får den nye tekst
   _renderTvSetupPanes();   // GRAFIK SETUP åben → MAKROER/COMPANION følger med (fx efter ny makro)
 }
 
@@ -1786,7 +1827,7 @@ function _tvAfviklingHTML() {
         </div>
       </div>`;
     }
-    return `<div class="afv-item${ed ? ' editing' : ''}${sel}${live}" data-item-id="${key}" data-ref="${esc(p.ref)}" ${dataAttr} style="--g-color:${p.color}" title="Dobbeltklik for at rette grafikken">
+    return `<div class="afv-item${ed ? ' editing' : ''}${sel}${live}" data-item-id="${key}" data-ref="${esc(p.ref)}" ${dataAttr} style="--g-color:${p.color}" title="${ed ? 'Dobbeltklik for at lukke (gemmer ændringer)' : 'Dobbeltklik for at rette grafikken'}">
       <span class="afv-drag-handle">⠿</span>
       <div class="grafik-block-info">
         <span class="grafik-block-name">${esc(p.label)}</span>
@@ -1974,16 +2015,47 @@ function _afvUpdatePrwBtns(container) {
 let _afvAutoPrvT = null;
 function _afvAutoPreview(el, container) {
   clearTimeout(_afvAutoPrvT);
+  const key = el && el.dataset.itemId;
   _afvAutoPrvT = setTimeout(() => {
-    if (!el || !el.isConnected || el.classList.contains('afv-item-missing')) return;
-    const key = el.dataset.itemId;
+    // Find blokken på id NU: et dobbeltklik tegner den forfra i mellemtiden (det gamle element er så væk).
+    const cur = key && [...(container || document).querySelectorAll('.afv-item')].find(x => x.dataset.itemId === key);
+    if (!cur || cur.classList.contains('afv-item-missing')) return;
     if (_afvPrvKey === key) return;            // vises allerede
-    const r = _afvCtxFromEl(el); if (!r || !r.p.prv) return;
+    const r = _afvCtxFromEl(cur); if (!r || !r.p.prv) return;
     _afvPrvKey = key; _afvPrvPage = 1;
     const ed = _afvEdit.get(key);
-    _tvLoadPreviewStep(r.p.prv, container, null, r.p.slot, _afvPrvMsg(r.p, ed && ed.c));
+    const msg = _afvPrvMsg(r.p, ed && ed.c);
+    _afvPrvSig = _afvSigOf(r.p, msg);
+    _tvLoadPreviewStep(r.p.prv, container, null, r.p.slot, msg);
     _afvUpdatePrwBtns(container);
   }, 150);
+}
+
+// Signatur af det, PREVIEW viser (sub: hele beskeden · info: kun den viste boks + dens plads) — så
+// _afvPrvSync kun sender, når den viste bloks data faktisk har ændret sig.
+let _afvPrvSig = '';
+function _afvSigOf(p, msg) {
+  if (!p || !msg) return '';
+  if (msg.kind === 'info') return JSON.stringify((msg.bokse || [])[(parseInt(p.slot, 10) || 1) - 1] || null) + '#' + p.slot;
+  return JSON.stringify(msg);
+}
+// Den viste blok er rettet et andet sted (SUBS/INFO-fanen, en anden operatør, eget gem): send den nye tekst til
+// PREVIEW (sub: teksten skifter på stedet · info: blødt tekstskift). Kaldes sidst i renderGrafikTV. Er rammen
+// midt i en indlæsning, prøves igen ved næste tegning (signaturen gemmes kun, når der faktisk er sendt).
+function _afvPrvSync(container) {
+  if (!_afvPrvKey) return;
+  const el = [...container.querySelectorAll('.afv-item')].find(x => x.dataset.itemId === _afvPrvKey);
+  const r = el && _afvCtxFromEl(el); if (!r || !r.p.prv) return;
+  const ed = _afvEdit.get(_afvPrvKey);
+  const msg = _afvPrvMsg(r.p, ed && ed.c); if (!msg) return;
+  const sig = _afvSigOf(r.p, msg);
+  if (sig === _afvPrvSig) return;
+  const f = container.querySelector('.grafik-preview-iframe');
+  if (!_prvWarm(f, r.p.prv)) return;
+  _afvPrvSig = sig;
+  if (r.p.type === 'sub') { _prvDispatch(f, msg); return; }
+  const n = (ed && ed.c && ed.c.sider) ? ed.c.sider.length : (r.p.pages || 1);
+  _tvLoadPreviewStep(r.p.prv, container, null, r.p.slot + '.' + Math.min(Math.max(1, _afvPrvPage || 1), n), msg);
 }
 
 // PREVIEW-data: samme vmixData-besked som master.html sender til on-air-grafikken. Preview-rammen henter selv
@@ -2022,15 +2094,15 @@ function _afvLivePreview(key, container, page) {
     const p = _tvAfviklingPool().find(x => x.ref === ed.ref); if (!p || !p.prv) return;
     const msg = _afvPrvMsg(p, ed.c); if (!msg) return;
     const f = (container || document).querySelector('.grafik-preview-iframe');
-    let warm = false;
-    try { warm = !!(f && f.dataset.prvLoaded === p.prv && typeof f.contentWindow.runAnimationIN === 'function'); } catch (e) {}
+    const warm = _prvWarm(f, p.prv);
     if (p.type === 'info') {
       const n = (ed.c.sider || []).length || 1;
       _afvPrvPage = Math.min(Math.max(1, page || (_afvPrvKey === key ? _afvPrvPage : 1) || 1), n);
     }
+    _afvPrvSig = _afvSigOf(p, msg);
     if (_afvPrvKey === key && warm) {
-      _prvDispatch(f, msg);
-      if (p.type === 'info') { try { f.contentWindow.runAnimationIN(p.slot + '.' + _afvPrvPage); } catch (e) {} }
+      if (p.type === 'sub') _prvDispatch(f, msg);                                               // teksten skifter på stedet
+      else _tvLoadPreviewStep(p.prv, container, null, p.slot + '.' + _afvPrvPage, msg);   // blødt tekstskift
     } else {
       if (p.type !== 'info') _afvPrvPage = 1;
       _afvPrvKey = key;
@@ -2413,13 +2485,13 @@ function _wireTvAfvikling(container) {
     const ed = _afvEdit.get(key);
     const msg = _afvPrvMsg(p, ed && ed.c);   // nyeste tekst (rettebufferen, hvis blokken er åben)
     if (_afvPrvKey !== key) {
-      _afvPrvKey = key; _afvPrvPage = 1;
+      _afvPrvKey = key; _afvPrvPage = 1; _afvPrvSig = _afvSigOf(p, msg);
       _tvLoadPreview(p.prv, container, null, p.slot, msg);
     } else if (_afvPrvPage < pages) {
-      _afvPrvPage++;
+      _afvPrvPage++; _afvPrvSig = _afvSigOf(p, msg);
       _tvLoadPreviewStep(p.prv, container, null, p.slot + '.' + _afvPrvPage, msg);   // glat sideskift, ingen genindlæsning
     } else {
-      _afvPrvKey = ''; _afvPrvPage = 0;
+      _afvPrvKey = ''; _afvPrvPage = 0; _afvPrvSig = '';
       _tvLoadPreview(p.prv, container, 'out', p.slot);   // ren ud-animation
     }
     renderGrafikTV(container);

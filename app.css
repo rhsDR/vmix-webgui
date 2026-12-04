@@ -1577,7 +1577,7 @@
     .afv-edit-row .afv-edit-sidevalg { flex: 0 0 150px; align-self: flex-start; }
     .afv-edit-side { display: flex; gap: 8px; align-items: flex-start; }
     .afv-edit-ta { flex: 1; min-width: 0; }
-    .afv-edit-ta textarea { width: 100%; box-sizing: border-box; resize: none; overflow: hidden; }   /* auto-højde (_infoRenderOverlay) */
+    .afv-edit-ta textarea { width: 100%; box-sizing: border-box; resize: none; overflow-y: auto; }   /* auto-højde (_infoRenderOverlay); auto = intet skjules, hvis højden blev målt i en skjult fane */
     .afv-char-count { font-size: 12px; color: #a5a5a5; text-align: right; margin-top: 3px; letter-spacing: .5px; }
     .afv-edit-sidelbl { font-size: 13px; font-weight: 600; color: #aaa; letter-spacing: .5px; padding-top: 9px; min-width: 56px; }
     .afv-edit-bar { display: flex; gap: 8px; align-items: center; }
