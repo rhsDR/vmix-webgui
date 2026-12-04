@@ -29,7 +29,7 @@ function buildTickerBlock(i) {
     + (t.collapsed ? ' collapsed' : '');
 
   block.innerHTML = `
-    <div class="ticker-header" id="ticker-hdr-${i}">
+    <div class="ticker-header" id="ticker-hdr-${i}" title="">
       <div class="ticker-header-left">
         <button class="on-air-btn ${t.onAir ? 'active' : ''}" id="toa-${i}" ${!tickerKlarTilOnAir(i) ? 'disabled' : ''}>ON AIR</button>
         <button class="breaking-btn ${t.breaking ? 'active' : ''}" id="tbr-${i}" ${!tickerKlarTilOnAir(i) ? 'disabled' : ''}>BREAKING</button>
@@ -58,7 +58,8 @@ function buildTickerBlock(i) {
   block.querySelector('#tcol-' + i).addEventListener('click', e => { e.stopPropagation(); toggleTickerCollapse(i); });
 
   // Betjening som SUBS/INFO (app-utils.js): klik = markér · dobbeltklik = ret · dobbeltklik igen = gem (hvis
-  // ændret) og luk. Klik på overskriftslinjen folder stadig ind/ud — derfor virker dobbeltklik ikke dér.
+  // ændret) og luk. Klik på overskriftslinjen folder stadig ind/ud — derfor virker dobbeltklik ikke dér (og den har
+  // title="", så blokkens "Dobbeltklik for at rette" ikke vises over den).
   wireSelectable(block, 'ticker', block.id);
   wireDblEdit(block, {
     ignore: '.ticker-header',

@@ -37,9 +37,11 @@ async function loadMakroer() {
 // KUN TV bruger den; kampdag rører den ALDRIG (load no-opper for kampdag → ingen DB-læsning/skrivning).
 let afviklingGrupper = [];
 // Rundown-UI-state (transient, kun TV, gemmes ikke i DB — overlever re-render via id/ref):
-// Rettelse i afviklingen (dobbeltklik): item-id → rettebuffer {ref,type,pulje,grpId,mode,origMode,c,orig}.
-// Intet gemmes før GEM (eller når feltet lukkes med dobbeltklik → automatisk gem).
+// Rettelse i afviklingen (dobbeltklik): item-id → rettebuffer {ref,type,mode,origMode,c,orig}. Hvor itemet ligger
+// (hovedliste/gruppe), slås op ved gem (_afvItemLoc). Intet gemmes før GEM (eller når feltet lukkes med dobbeltklik).
 let _afvEdit = new Map();
+// Item-id'er, hvis rettelse er ved at blive gemt: et ekstra dobbeltklik/GEM imens starter ikke et gem mere.
+const _afvSaving = new Set();
 // PRW-knappen i afviklingen: hvilken række (item-id) og hvilken side der vises i PREVIEW nu ('' = ingen).
 let _afvPrvKey = '', _afvPrvPage = 0;
 let _afvSel = null;               // { grpId, itemId } ANKER-item (sidst klikket; Shift-interval, numpad-fyr, Ctrl+C)
@@ -69,10 +71,11 @@ function _afvCanSave() {
   toast('Afviklingen er ikke indlæst korrekt — genindlæs siden, før du ændrer den.', 'err');
   return false;
 }
+// Returnerer true, når listen er gemt (false ved fejl eller blokeret gem) — så en kalder ikke melder "gemt" forkert.
 async function saveAfviklingPulje() {
-  if (!_afvCanSave()) return;
-  try { await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'afvikling_pulje', value: JSON.stringify(afviklingPulje) }); }
-  catch { toast('Fejl ved gem', 'err'); }
+  if (!_afvCanSave()) return false;
+  try { await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'afvikling_pulje', value: JSON.stringify(afviklingPulje) }); return true; }
+  catch { toast('Fejl ved gem', 'err'); return false; }
 }
 // Sørg for at hver UDFYLDT grafik er repræsenteret mindst ét sted (GRAFIKKER eller en gruppe): fjern døde refs
 // fra GRAFIKKER (grafik tømt) OG fra grupperne (slettet grafik forsvinder automatisk — ingen manuel Delete),
@@ -129,12 +132,14 @@ async function loadAfviklingGrupper() {
   }
   if (!afviklingGrupper.length) afviklingGrupper = [{ id: crypto.randomUUID(), navn: 'Afvikling', sort_order: 0, items: [] }];
 }
+// Returnerer true, når grupperne er gemt (false ved fejl eller blokeret gem).
 async function saveAfviklingGrupper(okMsg) {
-  if (!_afvCanSave()) return;
+  if (!_afvCanSave()) return false;
   try {
     await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'afvikling_grupper', value: JSON.stringify(afviklingGrupper) });
     if (okMsg) toast(okMsg, 'ok');
-  } catch { toast('Fejl ved gem', 'err'); }
+    return true;
+  } catch { toast('Fejl ved gem', 'err'); return false; }
 }
 
 async function loadAfviklingslister() {
@@ -2171,8 +2176,14 @@ function _afvItemLoc(itemId) {
 const _afvEditDirty = b => JSON.stringify(b.c) !== b.orig;
 // GEM: tekst → subs/info-bokse via de eksisterende gem-veje (samme realtime → on-air-grafikken opdateres);
 // køremåde → kun denne kopi. Feltet forbliver åbent; dobbeltklik lukker. Returnerer false, hvis gem fejlede
-// (så lukker dobbeltklik IKKE, og rettelsen bevares).
+// (så lukker dobbeltklik IKKE, og rettelsen bevares) — eller hvis et gem af samme felt allerede er i gang.
 async function _afvEditSave(key, container) {
+  if (_afvSaving.has(key)) return false;   // ekstra dobbeltklik/GEM, mens der gemmes → det igangværende gem afgør
+  _afvSaving.add(key);
+  try { return await _afvEditSaveNu(key, container); }
+  finally { _afvSaving.delete(key); }
+}
+async function _afvEditSaveNu(key, container) {
   const b = _afvEdit.get(key); if (!b) return true;
   const p = _tvAfviklingPool().find(x => x.ref === b.ref);
   let saved = false;
@@ -2189,13 +2200,19 @@ async function _afvEditSave(key, container) {
       } else if (b.type === 'info') {
         const box = _afvInfoBox(p);
         if (box) {
+          // Det, der stod før — rulles tilbage hertil, hvis gem fejler (som SUBS). Ellers stod den ugemte tekst i
+          // hukommelsen (rækkens navn, INFO) som om den var gemt. Rettefeltet beholder det skrevne.
+          const _prev = { overskrift: box.overskrift, sider: box.sider, indhold: box.indhold,
+                          overskrift_fri: box.overskrift_fri, indhold_fri: box.indhold_fri };
+          const _varDirty = !!box.id && _infoDirty.has(box.id);
           box.overskrift = b.c.overskrift;
           box.sider = b.c.sider.slice();
           box.indhold = box.sider[0] || '';
           box.overskrift_fri = !!b.c.overskrift_fri;
           box.indhold_fri = !!b.c.indhold_fri;
           if (box.id) _infoDirty.add(box.id);
-          await saveInfoBokse('Gemt ✓');
+          try { await saveInfoBokse('Gemt ✓'); }
+          catch (e) { Object.assign(box, _prev); if (box.id && !_varDirty) _infoDirty.delete(box.id); throw e; }
           if (typeof renderInfo === 'function') renderInfo();
           saved = true;
         }
@@ -2210,11 +2227,15 @@ async function _afvEditSave(key, container) {
     }
   }
   if (b.mode !== b.origMode) {
+    // Køremåden (kun denne kopi). Fejler gemmet, er den rullet tilbage, og feltet bliver åbent med valget — før stod
+    // der "Gemt ✓" oven i fejlbeskeden, og panelet kørte med en køremåde, der ikke var gemt.
     const loc = _afvItemLoc(key);
-    if (loc && loc.pulje) await _afvSetPuljeItemMode(key, b.mode);
-    else if (loc) await _afvSetItemMode(loc.grpId, key, b.mode);
+    if (loc) {
+      const ok = loc.pulje ? await _afvSetPuljeItemMode(key, b.mode) : await _afvSetItemMode(loc.grpId, key, b.mode);
+      if (!ok) { if (saved) renderGrafikTV(container); return false; }
+      if (!saved) toast('Gemt ✓', 'ok');
+    }
     b.origMode = b.mode;
-    if (!saved) toast('Gemt ✓', 'ok');
   }
   renderGrafikTV(container);
   return true;
@@ -2300,7 +2321,8 @@ async function _afvPasteInto(grpId) {
 async function _afvPasteIntoPulje() {
   if (!_afvClip || _afvClip.kind !== 'item') return;
   afviklingPulje.push({ id: crypto.randomUUID(), ref: _afvClip.ref, mode: _afvClip.mode || '' });
-  await saveAfviklingPulje(); toast('Indsat i hovedlisten', 'ok'); renderGrafik();
+  if (await saveAfviklingPulje()) toast('Indsat i hovedlisten', 'ok');   // ved fejl står "Fejl ved gem"
+  renderGrafik();
 }
 // Ctrl+V: indsæt det kopierede — en GRAFIK i GRAFIKKER eller en gruppe, eller en hel GRUPPE som ny gruppe.
 async function _afvPasteClip() {
@@ -2399,14 +2421,20 @@ async function _afvRebuildFromDom(container) {
   (afviklingGrupper || []).forEach(g => { if (byGrp[g.id]) g.items = byGrp[g.id]; });
   await saveAfviklingPulje(); await saveAfviklingGrupper(); renderGrafik();
 }
+// Køremåde for én kopi — kaldes fra _afvEditSave (som selv re-renderer). Returnerer false, hvis gem fejlede; så er
+// køremåden rullet tilbage (hukommelsen = databasen, så > IN / Numpad + kører med den gemte).
 async function _afvSetItemMode(grpId, itemId, mode) {
-  const g = _afvFindGrp(grpId); if (!g) return;
-  const it = (g.items || []).find(x => x.id === itemId); if (!it) return;
-  it.mode = mode; await saveAfviklingGrupper();   // kaldes fra _afvEditSave (som selv re-renderer)
+  const g = _afvFindGrp(grpId); if (!g) return true;
+  const it = (g.items || []).find(x => x.id === itemId); if (!it) return true;
+  const prev = it.mode; it.mode = mode;
+  if (await saveAfviklingGrupper()) return true;
+  it.mode = prev; return false;
 }
 async function _afvSetPuljeItemMode(itemId, mode) {
-  const it = afviklingPulje.find(x => x.id === itemId); if (!it) return;
-  it.mode = mode; await saveAfviklingPulje();   // kaldes fra _afvEditSave (som selv re-renderer)
+  const it = afviklingPulje.find(x => x.id === itemId); if (!it) return true;
+  const prev = it.mode; it.mode = mode;
+  if (await saveAfviklingPulje()) return true;
+  it.mode = prev; return false;
 }
 
 // Fyr en grafik-enhed RÅT (type-passende), parallelt til de eksisterende afviklings-handlere.

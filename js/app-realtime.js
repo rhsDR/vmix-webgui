@@ -145,9 +145,11 @@ async function _resyncAfterReconnect() {
       if (!_editingSub && document.getElementById('tab-subs')?.classList.contains('active')) renderSubs();
     } catch (e) { console.error('[genopretning] subs:', e); }
     try { await loadAfviklingGrupper(); } catch (e) { console.error('[genopretning] afvikling:', e); }
+    // Åbne bokse (og deres ugemte tekst) bevares af loadInfoBokse (_infoFletAabne) → spring kun over, mens man skriver
+    // i INFO (samme regel som realtime). Før blev andres ændringer fra udfaldet ikke hentet, hvis en boks stod åben.
     const _ae2 = document.activeElement;
-    const _editingInfo = (_ae2 && document.getElementById('infoList')?.contains(_ae2)) || (infoBokse || []).some(b => b.editMode);
-    if (!_editingInfo) {   // rør ikke INFO midt i en redigering (fokus i et felt ELLER en boks åben i redigering)
+    const _editingInfo = _ae2 && document.getElementById('infoList')?.contains(_ae2);
+    if (!_editingInfo) {
       try { await loadInfoBokse(); if (document.getElementById('tab-info')?.classList.contains('active')) renderInfo(); }
       catch (e) { console.error('[genopretning] info:', e); }
     }

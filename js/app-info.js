@@ -29,7 +29,8 @@ async function loadInfoBokse() {
     });
     if (changed) { try { await saveInfoBokse(); } catch {} }
   } catch (e) {
-    infoBokse = [];
+    // Behold listen i hukommelsen (som grafikkerne og afviklingen): en netfejl ved faneskift må ikke tømme INFO og
+    // smide åbne bokse med ugemt tekst væk. Afviklingen synker ikke info-refs, før en indlæsning er lykkedes.
     if (typeof _afvSrcOk !== 'undefined') _afvSrcOk.info = false;   // afviklingen rører ikke info-refs
     console.error('[loadInfoBokse] kunne ikke hente info-bokse:', e);
   }

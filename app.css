@@ -1269,7 +1269,6 @@
     #infoCards .ticker-block { background: #202020; border-color: #3d3d3d; border-radius: 10px; }
     #infoCards .ticker-num { color: #bdbdbd; }
     #infoCards .edit-grid { gap: 8px; }
-    #infoCards .edit-actions { margin-top: 10px; }
     #infoCards .info-char-count { font-size: 12px; }
     /* Info-sider (INFO-fanen + afviklingens rettefelt): ＋ Tilføj side / ✕ fjern side. */
     .btn.info-side-add { display: inline-block; width: auto; align-self: flex-start; padding: 5px 12px; font-size: 12px;
@@ -1555,8 +1554,8 @@
     .afv-pulje { border: 1px dashed #3a3a3a; border-radius: 8px; background: #141414; padding: 10px 12px; margin-bottom: 10px; }
     .afv-pulje-list { min-height: 36px; }   /* arver kolonne-layout fra .afv-item-list */
 
-    /* Rundown-item (kompakt kort). Kontroller (køremåde + PRW) ligger FØR IN/OUT i DOM og er skjult til
-       dobbeltklik, så IN/OUT altid bliver yderst til højre på deres plads. */
+    /* Rundown-item (kompakt kort): navnelinje + PRW / < OUT / > IN (altid synlige, yderst til højre).
+       Dobbeltklik folder rettefeltet (.afv-item-edit: tekst + køremåde) ud under navnelinjen. */
     .afv-item {
       display: flex; align-items: center; gap: 12px; padding: 8px 12px;
       background: var(--card); border: 1px solid var(--card-border);
