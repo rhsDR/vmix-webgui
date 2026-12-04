@@ -1348,7 +1348,9 @@ function renderGrafik() {
 // iframen. Hent HTML'en, injicér samme harness som on-air/agent-preview (fonts + __API_ORIGIN/
 // __PROJEKT_ID) og auto-kald runAnimationIN — ellers sidder grafikken bare skjult (intet sker).
 // __IS_PREVIEW=false → viser RIGTIGT projektdata (grafikken falder selv tilbage til demo hvis tom).
-async function _tvLoadPreview(url, container, mode, slot) {
+// msg (valgfri) = vmixData-besked med panelets nyeste data (_afvPrvMsg) — sendes ind lige før runAnimationIN, så
+// preview ikke viser den (evt. 5 s CDN-cachede) tekst, grafikken selv hentede ved indlæsning.
+async function _tvLoadPreview(url, container, mode, slot, msg) {
   const f = (container || document).querySelector('.grafik-preview-iframe');
   if (!f || !url) return;
   // PRW UD på en preview der ALLEREDE viser samme grafik: genindlæs IKKE — spil kun ud-animationen
@@ -1368,22 +1370,27 @@ async function _tvLoadPreview(url, container, mode, slot) {
   // slot sendes med, så preview viser NETOP rækkens sub/info (ikke demo/aktiv). Delay (600ms) giver
   // prefetch'en tid til at hente den rigtige data fra /api/vmix før runAnimationIN = FAKTISK indhold.
   const _slotJs = JSON.stringify(slot || '');
-  const _boot = `window.__PROJEKT_ID=${JSON.stringify(pid || '')};window.__API_ORIGIN=${JSON.stringify(origin)};window.__IS_PREVIEW=false;`;
+  // Data-beskeden lægges i boot-scriptet (< escapes, så tekst med "</script>" ikke bryder scriptet) og sendes
+  // SYNKRONT ind (dispatchEvent) lige før runAnimationIN → grafikkens cache har den nyeste tekst.
+  const _msgJs = JSON.stringify(msg || null).replace(/</g, '\\u003c');
+  const _boot = `window.__PROJEKT_ID=${JSON.stringify(pid || '')};window.__API_ORIGIN=${JSON.stringify(origin)};window.__IS_PREVIEW=false;window.__PRV_MSG=${_msgJs};`;
+  const _pushJs = `try{if(window.__PRV_MSG)window.dispatchEvent(new MessageEvent('message',{data:window.__PRV_MSG}));}catch(e){}`;
   // mode 'out' (kold — intet indlæst endnu): vis en REN ud-animation. Grafikkens indhold skjules mens
   // den bygger ind (visibility:hidden beholder layout/måling), afsløres så fuldt PÅ og spiller ud →
   // ingen synlig ind-animation, ingen off→on→off. mode null (PRW): spil blot ind som normalt.
   const _runJs = mode === 'out'
     ? `document.documentElement.style.visibility='hidden';`
-      + `window.addEventListener('load',function(){setTimeout(function(){`
+      + `window.addEventListener('load',function(){setTimeout(function(){` + _pushJs
       + `try{window.runAnimationIN&&window.runAnimationIN(${_slotJs});}catch(e){}`
       + `setTimeout(function(){document.documentElement.style.visibility='';`
       + `setTimeout(function(){try{window.runAnimationOUT&&window.runAnimationOUT();}catch(e){}},200);`
       + `},900);},600);});`
-    : `window.addEventListener('load',function(){setTimeout(function(){`
+    : `window.addEventListener('load',function(){setTimeout(function(){` + _pushJs
       + `try{window.runAnimationIN&&window.runAnimationIN(${_slotJs});}catch(e){}},600);});`;
   const inject = `<link rel="stylesheet" href="${origin}/fonts.css"><style>${_ffCss}</style>`
     + `<script>${_boot}${_runJs}<\/script>`;
-  const doc = html.replace(/(<html[^>]*>)/i, '$1' + inject);
+  // Funktion som erstatning: inject indeholder brugertekst (__PRV_MSG), og "$1"/"$&" i en tekst må ikke tolkes.
+  const doc = html.replace(/(<html[^>]*>)/i, m => m + inject);
   f.removeAttribute('src');
   f.srcdoc = doc.includes('__PROJEKT_ID') ? doc : inject + html;
   f.dataset.prvLoaded = url; // husk hvilken grafik der er indlæst → PRW UD kan spille ren ud-animation
@@ -1391,8 +1398,8 @@ async function _tvLoadPreview(url, container, mode, slot) {
 
 // Glat preview-step: er info-grafikken ALLEREDE indlæst i preview-iframen (persisterer på tværs af
 // re-render) → kald dens runAnimationIN(slot)/runAnimationOUT() direkte (tekst-skift uden reload, som
-// on-air). Ellers kold-indlæs via _tvLoadPreview.
-function _tvLoadPreviewStep(url, container, mode, slot) {
+// on-air). Ellers kold-indlæs via _tvLoadPreview. msg = frisk data (se _afvPrvMsg), sendes ind før runAnimationIN.
+function _tvLoadPreviewStep(url, container, mode, slot, msg) {
   const f = (container || document).querySelector('.grafik-preview-iframe');
   // Kun "indlæst", når grafikkens funktioner faktisk findes — midt i en indlæsning (fx hurtig ↑/↓ i afviklingen)
   // findes de ikke endnu, og så indlæses den forfra med den rigtige plads i stedet for at intet sker.
@@ -1401,11 +1408,17 @@ function _tvLoadPreviewStep(url, container, mode, slot) {
   if (loaded) {
     try {
       if (mode === 'out') { if (f.contentWindow.runAnimationOUT) f.contentWindow.runAnimationOUT(); }
-      else if (f.contentWindow.runAnimationIN) f.contentWindow.runAnimationIN(String(slot || ''));
+      else { _prvDispatch(f, msg); if (f.contentWindow.runAnimationIN) f.contentWindow.runAnimationIN(String(slot || '')); }
     } catch (e) {}
     return;
   }
-  _tvLoadPreview(url, container, mode, slot);
+  _tvLoadPreview(url, container, mode, slot, msg);
+}
+// Send en vmixData-besked SYNKRONT ind i preview-rammen (srcdoc = samme origin) — så den ligger i grafikkens
+// cache, før runAnimationIN kaldes. JSON-kopi: grafikken får sine egne objekter (ingen deling med panelet).
+function _prvDispatch(f, msg) {
+  if (!f || !msg) return;
+  try { const w = f.contentWindow; w.dispatchEvent(new w.MessageEvent('message', { data: w.JSON.parse(JSON.stringify(msg)) })); } catch (e) {}
 }
 
 // TV: projektets egne (indlejrede) grafikker som rækker {cat,trig,name,color,prv}. Bruges af ALLE AF og Companion.
@@ -1968,7 +1981,62 @@ function _afvAutoPreview(el, container) {
     if (_afvPrvKey === key) return;            // vises allerede
     const r = _afvCtxFromEl(el); if (!r || !r.p.prv) return;
     _afvPrvKey = key; _afvPrvPage = 1;
-    _tvLoadPreviewStep(r.p.prv, container, null, r.p.slot);
+    const ed = _afvEdit.get(key);
+    _tvLoadPreviewStep(r.p.prv, container, null, r.p.slot, _afvPrvMsg(r.p, ed && ed.c));
+    _afvUpdatePrwBtns(container);
+  }, 150);
+}
+
+// PREVIEW-data: samme vmixData-besked som master.html sender til on-air-grafikken. Preview-rammen henter selv
+// kun data én gang (ved indlæsning) — uden beskeden viste den gammel tekst efter rettelser (SUBS/INFO/
+// afviklingen) og intet for nye subs. c = rettebuffer (live preview mens man retter); ellers panelets data.
+function _afvPrvMsg(p, c) {
+  if (!p) return null;
+  if (p.type === 'sub') {
+    const d = c || _afvContentOf(p);
+    return { type: 'vmixData', kind: 'sub', slot: String(p.slot), navn: d.navn || '', titel: d.titel || '',
+             side: d.side || 'venstre', navn_fri: !!d.navn_fri, titel_fri: !!d.titel_fri };
+  }
+  if (p.type === 'info') {
+    const box = c ? _afvInfoBox(p) : null;
+    const bokse = (typeof infoBokse !== 'undefined' ? infoBokse : []).map(b => {
+      const s = (box && b === box)
+        ? { overskrift: c.overskrift, sider: c.sider, indhold: c.sider[0] || '', overskrift_fri: c.overskrift_fri, indhold_fri: c.indhold_fri }
+        : b;
+      return { overskrift: s.overskrift || '', indhold: s.indhold || '',
+               sider: (Array.isArray(s.sider) && s.sider.length) ? s.sider.slice() : [s.indhold || ''],
+               overskrift_fri: !!s.overskrift_fri, indhold_fri: !!s.indhold_fri };
+    });
+    return { type: 'vmixData', kind: 'info', bokse };
+  }
+  return null;   // øvrige grafikker har ingen panel-data at sende
+}
+
+// Live preview mens man retter (som i SUBS-fanen): rettebufferen sendes til PREVIEW (debounce).
+// Sub: grafikken skifter teksten på stedet (ingen ny ind-animation). Info: samme bløde tekstskift som
+// side-trinene — og den side, man skriver i, vises (page 0 = behold den viste side).
+let _afvLivePrvT = null;
+function _afvLivePreview(key, container, page) {
+  clearTimeout(_afvLivePrvT);
+  _afvLivePrvT = setTimeout(() => {
+    const ed = _afvEdit.get(key); if (!ed) return;
+    const p = _tvAfviklingPool().find(x => x.ref === ed.ref); if (!p || !p.prv) return;
+    const msg = _afvPrvMsg(p, ed.c); if (!msg) return;
+    const f = (container || document).querySelector('.grafik-preview-iframe');
+    let warm = false;
+    try { warm = !!(f && f.dataset.prvLoaded === p.prv && typeof f.contentWindow.runAnimationIN === 'function'); } catch (e) {}
+    if (p.type === 'info') {
+      const n = (ed.c.sider || []).length || 1;
+      _afvPrvPage = Math.min(Math.max(1, page || (_afvPrvKey === key ? _afvPrvPage : 1) || 1), n);
+    }
+    if (_afvPrvKey === key && warm) {
+      _prvDispatch(f, msg);
+      if (p.type === 'info') { try { f.contentWindow.runAnimationIN(p.slot + '.' + _afvPrvPage); } catch (e) {} }
+    } else {
+      if (p.type !== 'info') _afvPrvPage = 1;
+      _afvPrvKey = key;
+      _tvLoadPreviewStep(p.prv, container, null, p.type === 'info' ? p.slot + '.' + _afvPrvPage : p.slot, msg);
+    }
     _afvUpdatePrwBtns(container);
   }, 150);
 }
@@ -2343,12 +2411,14 @@ function _wireTvAfvikling(container) {
     const el = b.closest('.afv-item');
     const r = _afvCtxFromEl(el); if (!r) return;
     const key = el.dataset.itemId, p = r.p, pages = p.pages || 1;
+    const ed = _afvEdit.get(key);
+    const msg = _afvPrvMsg(p, ed && ed.c);   // nyeste tekst (rettebufferen, hvis blokken er åben)
     if (_afvPrvKey !== key) {
       _afvPrvKey = key; _afvPrvPage = 1;
-      _tvLoadPreview(p.prv, container, null, p.slot);
+      _tvLoadPreview(p.prv, container, null, p.slot, msg);
     } else if (_afvPrvPage < pages) {
       _afvPrvPage++;
-      _tvLoadPreviewStep(p.prv, container, null, p.slot + '.' + _afvPrvPage);   // glat sideskift, ingen genindlæsning
+      _tvLoadPreviewStep(p.prv, container, null, p.slot + '.' + _afvPrvPage, msg);   // glat sideskift, ingen genindlæsning
     } else {
       _afvPrvKey = ''; _afvPrvPage = 0;
       _tvLoadPreview(p.prv, container, 'out', p.slot);   // ren ud-animation
@@ -2367,7 +2437,9 @@ function _wireTvAfvikling(container) {
       else if (f.indexOf('sidetekst:') === 0) ed.c.sider[parseInt(f.split(':')[1], 10)] = inp.value;
       else ed.c[f] = inp.value;
     };
-    inp.addEventListener((inp.tagName === 'SELECT' || isCb) ? 'change' : 'input', set);
+    // Hvert felt skriver til bufferen og opdaterer PREVIEW (live, som SUBS-fanen). Info-side i → vis side i+1.
+    const pg = f.indexOf('sidetekst:') === 0 ? parseInt(f.split(':')[1], 10) + 1 : 0;
+    inp.addEventListener((inp.tagName === 'SELECT' || isCb) ? 'change' : 'input', () => { set(); _afvLivePreview(el.dataset.itemId, container, pg); });
     if (ed.type === 'sub' && f === 'navn') titleCaseInput(inp, ed.c, f);   // som i SUBS-fanen (titlen: som skrevet)
     // Info-sider: "N tegn tilbage" (rødt over grænsen) + auto-højde — samme funktion som INFO-fanen.
     if (f.indexOf('sidetekst:') === 0 && typeof _infoRenderOverlay === 'function') {
