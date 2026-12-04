@@ -129,8 +129,8 @@
     <tr><th>Fane</th><th>Hvad den gør</th></tr>
     <tr><td><b>SUBS</b></td><td>Opret/redigér subs (navn + titel, venstre/højre side, "som skrevet") med et live-preview ved siden af + gem vMix Call-links. Klik markerer, dobbeltklik retter.</td></tr>
     <tr><td><b>INFO</b></td><td>Skriv info-bokse (overskrift + indhold, maks 3 linjer pr. side, op til 5 sider). Klik markerer, dobbeltklik retter.</td></tr>
-    <tr><td><b>TICKER</b></td><td>Rulletekst i bunden.</td></tr>
-    <tr><td><b>CREDITS</b></td><td>Rulletekst til sluttekster (roller + navne).</td></tr>
+    <tr><td><b>TICKER</b></td><td>Rulletekst i bunden. Klik markerer, dobbeltklik retter.</td></tr>
+    <tr><td><b>CREDITS</b></td><td>Rulletekst til sluttekster (roller + navne). Klik markerer, dobbeltklik retter.</td></tr>
     <tr><td><b>AFVIKLING</b></td><td>Selve afviklingen: hele rundownen — sæt grafik på/af live, preview, ret tekst direkte. (Se <a href="#afvikling">Afvikling</a>.)</td></tr>
     <tr><td><b>GRAFIK SETUP</b></td><td>Opsætning: overlay-komponist, egne grafikker, grafik-agent, font-upload, <b>makroer</b> og <b>Companion-links</b>.</td></tr>
   </table>
@@ -157,7 +157,7 @@
     <li>Skriv navn + titel. <b>Klik</b> på en række for at markere den (orange kant). Vil du rette en eksisterende sub, så <b>dobbeltklik</b> på rækken.</li>
     <li>Vælg <span class="pill">VENSTRE</span> eller <span class="pill">HØJRE</span> side — grafikken spejlvendes til den side, men teksten forbliver læsbar.</li>
     <li>Navnet får automatisk stort forbogstav i hvert ord; <b>titlen gemmes præcis som du skriver den</b>. På skærmen vises begge med <b>VERSALER</b> — sæt flueben i <b>"Som skrevet"</b> under Navn eller Titel for at vise netop det felt som skrevet (fx med små bogstaver).</li>
-    <li>Tryk <b>GEM</b> — feltet bliver stående åbent, så du kan rette videre. <b>Dobbeltklik</b> på rækken igen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>RYD</b> tømmer felterne. <b>🗑</b> ud for en række fjerner den sub-plads igen.</li>
+    <li>Tryk <b>GEM</b> — feltet bliver stående åbent, så du kan rette videre. <b>Dobbeltklik</b> på rækken igen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>RYD</b> tømmer felterne og fjerner fluebenene "Som skrevet". <b>🗑</b> ud for en række fjerner den sub-plads igen.</li>
   </ol>
   <div class="box tip">Side-valget (venstre/højre) opdateres også live hos andre operatører og på overlayet — ingen genindlæsning nødvendig.</div>
 
@@ -174,7 +174,7 @@
   <p>Gå i <b>AFVIKLING</b>-fanen. Hver sub er en blok med <span class="btn in">&gt; IN</span> (sætter på) og <span class="btn out">&lt; OUT</span> (tager af).</p>
 
   <h3>Ryd alt</h3>
-  <p>Knappen <b>Ryd alt</b> øverst i SUBS-fanen nulstiller <b>alle</b> subs (navn, titel, side) <b>og</b> alle vMix Call-links i projektet på én gang.</p>
+  <p>Knappen <b>Ryd alt</b> øverst i SUBS-fanen nulstiller <b>alle</b> subs (navn, titel, side og "Som skrevet") <b>og</b> alle vMix Call-links i projektet på én gang.</p>
   <div class="box warn"><b>Ryd alt</b> kan ikke fortrydes. Den rører kun det aktuelle projekt — andre projekter påvirkes ikke.</div>
 </section>
 
@@ -186,7 +186,7 @@
     <li>Tryk <b>GEM</b> på boksen — den bliver stående åben. <b>Dobbeltklik</b> på boksen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. Vil du rette en boks igen, så <b>dobbeltklik</b> på den (klik markerer den med orange kant).</li>
     <li>Sæt den på i <b>AFVIKLING</b> med <span class="btn in">&gt; IN</span> / <span class="btn out">&lt; OUT</span>.</li>
   </ol>
-  <p>På skærmen vises overskrift og indhold med <b>VERSALER</b>. Sæt flueben i <b>"Som skrevet"</b> ved Overskrift eller Indhold for at vise netop det felt præcis som skrevet (Indhold gælder alle sider).</p>
+  <p>På skærmen vises overskrift og indhold med <b>VERSALER</b>. Sæt flueben i <b>"Som skrevet"</b> ved Overskrift eller Indhold for at vise netop det felt præcis som skrevet (Indhold gælder alle sider). <b>RYD</b> tømmer boksen og fjerner fluebenene.</p>
   <div class="box tip">Linjeskift i teksten respekteres. Vil du have alt på én linje, så lad være med at trykke <kbd>Enter</kbd> midt i. Retter du teksten mens boksen er på skærmen, opdateres den live.</div>
   <ul>
     <li><b>🗑</b> på en boks fjerner den enkelte boks.</li>
@@ -203,6 +203,11 @@
 <section id="ticker">
   <h2>Ticker</h2>
   <p>Rulletekst i bunden af skærmen. Skriv linjerne i <b>TICKER</b>-fanen og styr på/af i <b>AFVIKLING</b>.</p>
+  <ul>
+    <li><b>Klik</b> på en ticker markerer den (orange kant). <b>Dobbeltklik</b> åbner den, så du kan rette overskrift og tekst — dobbeltklik igen lukker og <b>gemmer automatisk</b>, hvis du har ændret noget.</li>
+    <li><b>GEM</b> gemmer og lader feltet stå åbent. <b>RYD</b> tømmer felterne. Overskriften gemmes altid med VERSALER.</li>
+    <li>Klik på tickerens <b>overskriftslinje</b> folder den ind/ud som før (dobbeltklik dér gør ikke noget).</li>
+  </ul>
 </section>
 
 <section id="credits">
@@ -211,6 +216,7 @@
   <ul>
     <li>Den gule overskrift-boks hugger sin egen tekst; navnene står under.</li>
     <li>Du kan styre den <b>samlede varighed</b> (ca. 5–60 sek, i 1-sek-trin) med skyderen.</li>
+    <li><b>Klik</b> på et kort markerer det. <b>Dobbeltklik</b> åbner det, så du kan rette titel og navne — dobbeltklik igen lukker og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>GEM</b> gemmer og lader kortet stå åbent; <b>RYD</b> tømmer felterne; <b>🗑</b> sletter kortet. Et nyt kort, du lukker uden at skrive noget i, forsvinder igen.</li>
   </ul>
   <p>Sæt den i gang i <b>AFVIKLING</b>. Du kan trykke <b>credit på igen</b> for at rulle forfra — uden at tage den af (<span class="btn out">&lt; OUT</span>) først.</p>
 </section>
@@ -237,7 +243,7 @@
     <li><span class="btn in">&gt; IN</span> sætter på skærmen, <span class="btn out">&lt; OUT</span> tager af — de to knapper sidder altid yderst til højre.</li>
     <li><b>PRW</b>-knappen til venstre for OUT viser grafikken i <b>preview-ruden</b> (kun til dig): <b>PRW IN</b> → (info med flere sider: <b>PRW 2/3</b> → …) → <b>PRW OUT</b>. Den følger kun preview — ikke om grafikken er on air.</li>
     <li><b>Info med flere sider</b> viser "· 3 sider" i underteksten. On air går <span class="btn in">&gt; IN</span> side for side: <b>&gt; IN → 2/3 → 3/3</b> (knappen holder samme størrelse). På sidste side tager <span class="btn out">&lt; OUT</span> den af. <kbd>Numpad +</kbd> gør det samme.</li>
-    <li><b>Ret en grafik direkte:</b> <b>dobbeltklik</b> på blokken. Sub: navn, titel og side · info: overskrift og sider (<b>＋ Tilføj side</b>) · alle: <b>køremåde</b> (makro / Rå) og <b>⧉</b>. Navnet får automatisk stort forbogstav; titlen gemmes præcis som du skriver den. Intet gemmes før du trykker <b>GEM</b> — eller <b>dobbeltklikker igen</b>, som lukker feltet og gemmer automatisk. Du kan sætte grafik på og af imens. Teksten rettes i <b>alle kopier</b> af samme grafik (og i SUBS/INFO-fanen); køremåden gælder kun den kopi, du retter i. Credits og andre grafikker rettes i deres egne faner — her kun køremåden.</li>
+    <li><b>Ret en grafik direkte:</b> <b>dobbeltklik</b> på blokken. Sub: navn, titel og side · info: overskrift og sider (<b>＋ Tilføj side</b>) · alle: <b>køremåde</b> (makro / Rå) og <b>⧉</b>. Navnet får automatisk stort forbogstav; titlen gemmes præcis som du skriver den. Intet gemmes før du trykker <b>GEM</b> — eller <b>dobbeltklikker igen</b>, som lukker feltet og gemmer automatisk (fejler gemmet, bliver feltet åbent, så intet går tabt). <b>PREVIEW følger med, mens du skriver</b> — også fluebenene, og for en info-boks vises den side, du skriver i. En info-side viser, hvor mange tegn der er tilbage. Du kan sætte grafik på og af imens. Teksten rettes i <b>alle kopier</b> af samme grafik (og i SUBS/INFO-fanen); køremåden gælder kun den kopi, du retter i. Credits og andre grafikker rettes i deres egne faner — her kun køremåden.</li>
     <li><b>Versaler er standard.</b> Subs og info-bokse vises med STORE BOGSTAVER på skærmen. Sæt flueben i <b>"som skrevet"</b> ved et felt (Navn / Titel på en sub, Overskrift / Indhold på en info-boks) for at vise netop det felt præcis som du har skrevet det — fx med små bogstaver. Fluebenene findes både her i rettefeltet og i SUBS- og INFO-fanen; Indhold gælder alle boksens sider.</li>
     <li>Køremåden står som standard på den <b>makro</b> der er bygget til grafikken — findes ingen makro, kører den <b>Rå</b> (som sin egen type).</li>
     <li>En grafik der er <b>på skærmen</b> vises med hele blokken i <b>lys grå</b>, så du altid kan se hvad der er live.</li>
@@ -258,7 +264,7 @@
   </table>
   <div class="box tip">Subs kommer nu på skærmen <b>lige så hurtigt</b> som resten af grafikken — du kan trygt afvikle en stribe navne i højt tempo med <kbd>Numpad +</kbd>.</div>
 
-  <div class="box tip">Den <b>markerede</b> blok (klik eller ↑/↓) vises automatisk i PREVIEW. PREVIEW er kun til dig — det går ikke på skærmen. Brug det til at tjekke indholdet før du sætter det <span class="btn in">&gt; IN</span>.</div>
+  <div class="box tip">Den <b>markerede</b> blok (klik eller ↑/↓) vises automatisk i PREVIEW — altid med den nyeste tekst, også hvis den lige er rettet i SUBS eller INFO. PREVIEW er kun til dig — det går ikke på skærmen. Brug det til at tjekke indholdet før du sætter det <span class="btn in">&gt; IN</span>.</div>
 </section>
 
 <section id="makroer">
