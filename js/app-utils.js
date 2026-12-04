@@ -86,3 +86,48 @@ function esc(str) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// ── FÆLLES RETTE-BETJENING (SUBS · INFO · TICKER · CREDITS) ───
+// Som i afviklingen: klik = markér (orange kant) · dobbeltklik = åbn rettelse · dobbeltklik igen = gem (hvis
+// noget er ændret) og luk. Klik/dobbeltklik i felter, knapper og labels ignoreres, så man kan skrive og
+// markere tekst som normalt. CSS: [data-sel-group].selected (app.css).
+const DBL_IGN = 'input, select, textarea, button, label';
+const _selIds = {};   // gruppe → id på det markerede element (overlever re-render)
+function wireSelectable(el, group, id) {
+  el.dataset.selGroup = group;
+  if (_selIds[group] === id) el.classList.add('selected');
+  el.addEventListener('click', e => {
+    if (e.target.closest(DBL_IGN)) return;
+    _selIds[group] = id;
+    document.querySelectorAll('[data-sel-group="' + group + '"].selected').forEach(x => { if (x !== el) x.classList.remove('selected'); });
+    el.classList.add('selected');
+  });
+}
+// o = { isOpen(), open(), isDirty(), save(), close(), ignore? } — save() skal selv lukke rettelsen (og lade
+// den stå åben, hvis gem fejler). ignore = ekstra selector, hvor dobbeltklik ikke gør noget (fx en header).
+function wireDblEdit(el, o) {
+  el.title = 'Dobbeltklik for at rette';
+  el.addEventListener('dblclick', async e => {
+    if (e.target.closest(DBL_IGN)) return;
+    if (o.ignore && e.target.closest(o.ignore)) return;
+    if (!o.isOpen()) { o.open(); return; }
+    if (o.isDirty()) await o.save(); else o.close();
+  });
+}
+
+// "Som skrevet"-flueben (TV): vis feltet præcis som skrevet i grafikken (ellers VERSALER).
+// attrs = attributter til selve checkboksen (id="…" / data-…="…").
+function friCbHTML(attrs, on, label, tip) {
+  return `<label class="sub-fri" title="${esc(tip)}"><input type="checkbox" ${attrs}${on ? ' checked' : ''}> ${label || 'Som skrevet'}</label>`;
+}
+// Sub-side: vælger (rettelse) og mærke (visning) — hvilken side grafikken vises i.
+function sideSelectHTML(attrs, side) {
+  const h = (side || 'venstre') === 'hojre';
+  return `<select class="form-input afv-edit-sidevalg" ${attrs} title="Hvilken side grafikken vises i">
+            <option value="venstre"${h ? '' : ' selected'}>Venstre side</option>
+            <option value="hojre"${h ? ' selected' : ''}>Højre side</option>
+          </select>`;
+}
+function sideTagHTML(side) {
+  return `<span class="sub-side-tag" title="Side">${(side || 'venstre') === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>`;
+}
+

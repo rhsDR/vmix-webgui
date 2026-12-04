@@ -46,12 +46,14 @@ async function clearAllSubs() {
   // da det dér er synket til kampens vMix Call.)
   const isTv = (typeof projektType !== 'undefined' && projektType === 'tv');
   const vmcBody = isTv ? { navn: '', titel: '', side: 'venstre', link: '' } : { navn: '', titel: '', side: 'venstre' };
+  // TV: "Som skrevet" nulstilles også (tom plads = VERSALER igen). Kampdag: body uændret.
+  const subBody = isTv ? { navn: '', titel: '', side: 'venstre', navn_fri: false, titel_fri: false } : { navn: '', titel: '', side: 'venstre' };
   try {
     await Promise.all([
-      sbPatch('subs?projekt_id=eq.' + aktivProjektId, { navn: '', titel: '', side: 'venstre' }),
+      sbPatch('subs?projekt_id=eq.' + aktivProjektId, subBody),
       sbPatch('vmix_calls?projekt_id=eq.' + aktivProjektId, vmcBody),
     ]);
-    subs.forEach(s => { s.navn = ''; s.titel = ''; s.side = 'venstre'; s.editMode = false; });
+    subs.forEach(s => { s.navn = ''; s.titel = ''; s.side = 'venstre'; s.editMode = false; if (isTv) { s.navn_fri = false; s.titel_fri = false; } });
     vmixCalls.forEach(c => { c.navn = ''; c.titel = ''; c.side = 'venstre'; c.editMode = false; if (isTv) c.link = ''; });
     renderSubs();
     toast('Alle subs og vMix Calls ryddet', 'ok');
@@ -68,47 +70,29 @@ function _subFriTV() { return typeof projektType !== 'undefined' && projektType 
 
 // ── Betjening som i afviklingen (alle projekter): klik = markér (orange kant) · dobbeltklik = åbn rettelse ·
 //    dobbeltklik igen = luk (gemmer automatisk hvis noget er ændret). GEM gemmer og lader feltet stå åbent.
-const _SUB_IGN = 'input, select, textarea, button, label';
-let _subSel = '';   // id på den markerede række ('sub-3' / 'vcall-2'), overlever re-render
-function _subRowSelect(row) {
-  row.title = 'Dobbeltklik for at rette';
-  if (row.id === _subSel) row.classList.add('selected');
-  row.addEventListener('click', e => {
-    if (e.target.closest(_SUB_IGN)) return;
-    _subSel = row.id;
-    document.querySelectorAll('.sub-row.selected').forEach(x => { if (x !== row) x.classList.remove('selected'); });
-    row.classList.add('selected');
-  });
-}
+//    Fælles hjælpere (wireSelectable/wireDblEdit) i app-utils.js; subs + vMix Calls deler én markering.
 function _subRowDbl(row, obj, openBuf, isDirty, save, rerender) {
-  row.addEventListener('dblclick', async e => {
-    if (e.target.closest(_SUB_IGN)) return;
-    _subSel = row.id;
-    if (!obj.editMode) {
+  wireDblEdit(row, {
+    isOpen: () => !!obj.editMode,
+    open: () => {
       obj.buf = openBuf(); obj.editMode = true; rerender();
       const f = document.querySelector('#' + row.id + ' .navn-input'); if (f) f.focus();
-    } else if (isDirty()) {
-      await save();                       // gem-funktionen lukker rettelsen
-    } else {
-      obj.editMode = false; rerender();
-    }
+    },
+    isDirty,
+    save,                                  // gem-funktionen lukker rettelsen
+    close: () => { obj.editMode = false; rerender(); }
   });
 }
 
 // Rettelse i SUBS ser ud som afviklingens rettefelt: navnelinjen (det gemte) øverst, derunder felterne
 // side om side (hvert "som skrevet"-flueben UNDER sit felt, kun TV) og nederst RYD + GEM.
+// Navnelinjen (nr · navn/titel · side) — bruges både i visning og øverst i rettelsen.
 function _subHeadHTML(num, navn, titel, side) {
   const has = navn || titel;
   return `<span class="sub-num">${num}</span>
       <span class="sub-text ${has ? '' : 'empty'}">${has
         ? `<span class="sub-navn">${esc(navn)}</span><span class="sub-titel">${esc(titel)}</span>` : '—'}</span>
-      <span class="sub-side-tag" title="Side" style="font-size:11px;font-weight:600;letter-spacing:1px;color:#93c5fd;background:#15243a;border:1px solid #2d4a6a;border-radius:4px;padding:2px 8px;flex-shrink:0;">${(side || 'venstre') === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>`;
-}
-function _subSideSelect(id, side) {
-  return `<select class="form-input afv-edit-sidevalg" id="${id}" title="Hvilken side grafikken vises i">
-            <option value="venstre"${(side || 'venstre') === 'venstre' ? ' selected' : ''}>Venstre side</option>
-            <option value="hojre"${(side || 'venstre') === 'hojre' ? ' selected' : ''}>Højre side</option>
-          </select>`;
+      ${sideTagHTML(side)}`;
 }
 
 function buildSubRow(i) {
@@ -126,13 +110,13 @@ function buildSubRow(i) {
         <div class="afv-edit-row">
           <div class="afv-edit-col">
             <input class="form-input navn-input" id="sn-${i}" value="${esc(s.buf.navn)}" placeholder="Navn">
-            ${tv ? `<label class="sub-fri" title="Vis navnet præcis som skrevet (ellers VERSALER)"><input type="checkbox" id="snf-${i}"${s.buf.navn_fri ? ' checked' : ''}> Som skrevet</label>` : ''}
+            ${tv ? friCbHTML(`id="snf-${i}"`, s.buf.navn_fri, 'Som skrevet', 'Vis navnet præcis som skrevet (ellers VERSALER)') : ''}
           </div>
           <div class="afv-edit-col">
             <input class="form-input titel-input" id="st-${i}" value="${esc(s.buf.titel)}" placeholder="Titel">
-            ${tv ? `<label class="sub-fri" title="Vis titlen præcis som skrevet (ellers VERSALER)"><input type="checkbox" id="stf-${i}"${s.buf.titel_fri ? ' checked' : ''}> Som skrevet</label>` : ''}
+            ${tv ? friCbHTML(`id="stf-${i}"`, s.buf.titel_fri, 'Som skrevet', 'Vis titlen præcis som skrevet (ellers VERSALER)') : ''}
           </div>
-          ${_subSideSelect('ss-' + i, s.buf.side)}
+          ${sideSelectHTML(`id="ss-${i}"`, s.buf.side)}
         </div>
         <div class="afv-edit-bar sub-edit-bar">
           <button class="btn-sm reset" id="sr-${i}">RYD</button>
@@ -153,19 +137,18 @@ function buildSubRow(i) {
       s.buf.navn = ''; s.buf.titel = '';
       row.querySelector('#sn-' + i).value = '';
       row.querySelector('#st-' + i).value = '';
+      // TV: RYD nulstiller også "Som skrevet" (tom plads = VERSALER igen).
+      if (_subFriTV()) {
+        s.buf.navn_fri = false; s.buf.titel_fri = false;
+        row.querySelector('#snf-' + i).checked = false;
+        row.querySelector('#stf-' + i).checked = false;
+      }
     });
   } else {
-    const hasData = s.navn || s.titel;
-    if (!hasData) row.classList.add('no-data');
-    const slot = i + 1;
-    row.innerHTML = `
-      <span class="sub-num">${slot}</span>
-      <span class="sub-text ${hasData ? '' : 'empty'}">${hasData
-        ? `<span class="sub-navn">${esc(s.navn)}</span><span class="sub-titel">${esc(s.titel)}</span>`
-        : '—'}</span>
-      <span class="sub-side-tag" title="Side" style="font-size:11px;font-weight:600;letter-spacing:1px;color:#93c5fd;background:#15243a;border:1px solid #2d4a6a;border-radius:4px;padding:2px 8px;flex-shrink:0;">${(s.side || 'venstre') === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>`;
+    if (!(s.navn || s.titel)) row.classList.add('no-data');
+    row.innerHTML = _subHeadHTML(i + 1, s.navn, s.titel, s.side);
   }
-  _subRowSelect(row);
+  wireSelectable(row, 'subs', row.id);
   _subRowDbl(row, s,
     () => ({ navn: s.navn, titel: s.titel, side: s.side || 'venstre', navn_fri: !!s.navn_fri, titel_fri: !!s.titel_fri }),
     () => {
@@ -203,7 +186,7 @@ function buildVmixCallRow(i) {
     row.querySelector('#vccol-' + i).addEventListener('click', () => {
       c.collapsed = false; rerenderVmixCall(i);
     });
-    _subRowSelect(row);
+    wireSelectable(row, 'subs', row.id);
     if (!kampBruger) _vcRowDbl(row, i);
     return row;
   }
@@ -216,7 +199,7 @@ function buildVmixCallRow(i) {
         <div class="afv-edit-row">
           <div class="afv-edit-col"><input class="form-input navn-input" id="vcn-${i}" value="${esc(c.buf.navn)}" placeholder="Navn"></div>
           <div class="afv-edit-col"><input class="form-input titel-input" id="vct-${i}" value="${esc(c.buf.titel)}" placeholder="Titel"></div>
-          ${_subSideSelect('vcs-' + i, c.buf.side)}
+          ${sideSelectHTML(`id="vcs-${i}"`, c.buf.side)}
         </div>
         <div class="afv-edit-row">
           <input class="form-input" id="vcl-${i}" value="${esc(c.buf.link)}" placeholder="vMix Call Link">
@@ -250,7 +233,7 @@ function buildVmixCallRow(i) {
         : `<span class="sub-text ${hasData ? '' : 'empty'}">${hasData
             ? `<span class="sub-navn">${esc(c.navn)}</span><span class="sub-titel">${esc(c.titel)}</span><span class="sub-link-row"><span class="sub-link" title="${esc(c.link)}">${esc(c.link) || ''}</span><button class="copy-btn icon-btn" id="vccp2-${i}" title="Kopiér link">⎘</button></span>`
             : '—'}</span>`}
-      ${!kampBruger ? `<span class="sub-side-tag" title="Side" style="font-size:11px;font-weight:600;letter-spacing:1px;color:#93c5fd;background:#15243a;border:1px solid #2d4a6a;border-radius:4px;padding:2px 8px;flex-shrink:0;">${(c.side || 'venstre') === 'hojre' ? 'HØJRE' : 'VENSTRE'}</span>` : ''}
+      ${!kampBruger ? sideTagHTML(c.side) : ''}
       <button class="icon-btn vmix-col-btn" id="vccol-${i}" title="Fold ind"><i class="collapse-arrow">▴</i></button>`;
     const colBtn = row.querySelector('#vccol-' + i);
     if (colBtn) colBtn.addEventListener('click', () => { c.collapsed = true; rerenderVmixCall(i); });
@@ -260,7 +243,7 @@ function buildVmixCallRow(i) {
       if (cpBtn) cpBtn.addEventListener('click', () => copyText(c.link));
     }
   }
-  _subRowSelect(row);
+  wireSelectable(row, 'subs', row.id);
   if (!kampBruger || c.editMode) _vcRowDbl(row, i);
   return row;
 }
@@ -302,7 +285,8 @@ async function saveSubRow(i, keepOpen) {
     }
     toast('Gemt ✓', 'ok');
     flashSaved(document.getElementById('sub-' + i), 'blue');
-  } catch (e) { console.error('[saveSubRow] fejl ved gem af sub plads ' + (i + 1) + ':', e); toast('Fejl ved gem', 'err'); }
+    return true;   // afviklingens rettefelt lukker kun ved true (ellers bevares rettelsen)
+  } catch (e) { console.error('[saveSubRow] fejl ved gem af sub plads ' + (i + 1) + ':', e); toast('Fejl ved gem', 'err'); return false; }
   finally { s.savePending = false; }
 }
 
@@ -373,7 +357,11 @@ async function _tvAddSub() {
   await saveTvSubs();
   // Åbn den nye sub direkte i edit-mode (frisk buffer) + fokus i navnefeltet, så man kan skrive med det samme.
   const _ns = subs[slot - 1];
-  if (_ns) { _ns.buf = { navn: _ns.navn || '', titel: _ns.titel || '', side: _ns.side || 'venstre' }; _ns.editMode = true; }
+  if (_ns) {
+    _ns.navn_fri = false; _ns.titel_fri = false;   // ny række i DB har false → hukommelsen matcher
+    _ns.buf = { navn: _ns.navn || '', titel: _ns.titel || '', side: _ns.side || 'venstre', navn_fri: false, titel_fri: false };
+    _ns.editMode = true;
+  }
   renderSubsTV();
   const _inp = document.getElementById('sn-' + (slot - 1));
   if (_inp) _inp.focus();
@@ -383,7 +371,7 @@ async function _tvDeleteSub(slot) {
   const hasData = s && ((s.navn || '').trim() || (s.titel || '').trim());
   if (hasData && !confirm('Slet sub ' + slot + '?')) return;
   tvSubs = tvSubs.filter(n => n !== slot);
-  if (s) { s.navn = ''; s.titel = ''; s.side = 'venstre'; s.editMode = false; if (s.buf) { s.buf.navn = ''; s.buf.titel = ''; } }
+  if (s) { s.navn = ''; s.titel = ''; s.side = 'venstre'; s.navn_fri = false; s.titel_fri = false; s.editMode = false; if (s.buf) { s.buf.navn = ''; s.buf.titel = ''; } }
   await saveTvSubs();
   try { await sbDelete('subs?projekt_id=eq.' + aktivProjektId + '&slot=eq.' + slot); } catch {}
   renderSubsTV();
@@ -408,7 +396,7 @@ function renderSubsTV() {
   const main = document.createElement('div');
   main.className = 'subs-tv-main';
 
-  // Subs-sektion — GENBRUGER buildSubRow uændret (navn/titel/side, GEM/ANNULLER/RYD)
+  // Subs-sektion — GENBRUGER buildSubRow (navn/titel/side + "som skrevet"; dobbeltklik åbner/lukker, RYD + GEM)
   const secSubs = document.createElement('div');
   secSubs.className = 'subs-section';
   secSubs.innerHTML = '<div class="subs-section-title" style="color:var(--blue)">Subs</div>';

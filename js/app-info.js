@@ -107,13 +107,13 @@ function _infoRenderOverlay(ta) {
   }
 }
 
-// Blok vises i DISPLAY-mode som standard; blyant → edit-mode (som subs). editMode er transient (gemmes ikke).
+// Blok vises i DISPLAY-mode som standard; dobbeltklik → edit-mode (som subs). editMode er transient (gemmes ikke).
 function _infoBoxCard(b, idx) {
   return b.editMode ? _infoBoxEdit(b, idx) : _infoBoxDisplay(b, idx);
 }
 
-// DISPLAY-mode: overskrift + FULDT indhold for ALLE sider (ikke afkortet) + blyant (rediger) +
-// skraldespand (slet blok).
+// DISPLAY-mode: overskrift + FULDT indhold for ALLE sider (ikke afkortet) + skraldespand (slet blok).
+// Rettelse åbnes med dobbeltklik.
 function _infoBoxDisplay(b, idx) {
   const sider = (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''];
   const vis = sider.map((s, i) => ({ n: i + 1, text: s || '' })).filter(p => p.n === 1 || p.text.trim());
@@ -139,7 +139,7 @@ function _infoBoxDisplay(b, idx) {
     </div>`;
 }
 
-// EDIT-mode: overskrift + side-felter + tilføj side + Ryd alt / GEM / ANNULLER.
+// EDIT-mode: overskrift + side-felter + tilføj side + RYD / GEM (dobbeltklik lukker og gemmer).
 function _infoBoxEdit(b, idx) {
   const sider = (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''];
   const flerSider = sider.length > 1;
@@ -147,7 +147,7 @@ function _infoBoxEdit(b, idx) {
     <div class="info-side" data-side="${i}" style="margin-top:${i ? 8 : 0}px;">
       ${flerSider ? `<div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
         <span style="font-size:11px;font-weight:600;color:#9a9a9a;letter-spacing:.5px;">SIDE ${i + 1}</span>
-        ${i > 0 ? `<button class="btn" data-side-del="${i}" title="Fjern side" style="margin-left:auto;padding:1px 8px;background:#2a1010;border:1px solid #4a2020;color:#ef4444;font-size:11px;">✕</button>` : ''}
+        ${i > 0 ? `<button class="btn info-side-del" data-side-del="${i}" title="Fjern side">✕</button>` : ''}
       </div>` : ''}
       <div class="info-ta-wrap">
         <div class="info-ta-backdrop" aria-hidden="true"></div>
@@ -156,7 +156,7 @@ function _infoBoxEdit(b, idx) {
       <div class="info-char-count" data-side-count="${i}" style="font-size:11px;color:#a5a5a5;text-align:right;margin-top:3px;letter-spacing:.5px;">${INFO_INDHOLD_MAX - (s || '').length} tegn tilbage</div>
     </div>`).join('');
   const addSideBtn = sider.length < INFO_MAX_SIDER
-    ? `<button class="btn" data-side-add style="display:inline-block;width:auto;align-self:flex-start;margin-top:8px;padding:5px 12px;font-size:12px;background:#222;border:1px solid #333;color:#bbb;">＋ Tilføj side</button>` : '';
+    ? `<button class="btn info-side-add" data-side-add>＋ Tilføj side</button>` : '';
   return `
     <div class="ticker-block" style="margin-bottom:14px;" data-box="${b.id}">
       <div class="ticker-body" style="display:block;">
@@ -166,26 +166,23 @@ function _infoBoxEdit(b, idx) {
         <div class="edit-grid" style="margin-bottom:6px;">
           <div class="form-group span2">
             <div class="form-label" style="display:flex;align-items:center;">Overskrift
-              <label class="sub-fri" style="margin-left:auto;" title="Vis overskriften præcis som skrevet (ellers VERSALER)"><input type="checkbox" data-fri="overskrift_fri"${b.overskrift_fri ? ' checked' : ''}> Som skrevet</label></div>
+              ${friCbHTML('data-fri="overskrift_fri"', b.overskrift_fri, 'Som skrevet', 'Vis overskriften præcis som skrevet (ellers VERSALER)')}</div>
             <input class="form-input" data-field="overskrift" value="${esc(b.overskrift || '')}" placeholder="Overskrift">
           </div>
           <div class="form-group span2">
             <div class="form-label" style="display:flex;align-items:center;">Indhold
-              <label class="sub-fri" style="margin-left:auto;" title="Vis indholdet (alle sider) præcis som skrevet (ellers VERSALER)"><input type="checkbox" data-fri="indhold_fri"${b.indhold_fri ? ' checked' : ''}> Som skrevet</label></div>
+              ${friCbHTML('data-fri="indhold_fri"', b.indhold_fri, 'Som skrevet', 'Vis indholdet (alle sider) præcis som skrevet (ellers VERSALER)')}</div>
             ${siderHTML}
             ${addSideBtn}
           </div>
         </div>
-        <div class="sub-actions" style="margin-top:10px;">
-          <button class="btn-sm save"   data-act="gem" title="Gem (dobbeltklik på boksen lukker og gemmer også)">GEM</button>
+        <div class="sub-actions sub-edit-bar" style="margin-top:10px;">
           <button class="btn-sm reset"  data-act="ryd" title="Ryd denne bloks indhold (nulstil til 1 side)">RYD</button>
+          <button class="btn-sm save"   data-act="gem" title="Gem (dobbeltklik på boksen lukker og gemmer også)">GEM</button>
         </div>
       </div>
     </div>`;
 }
-
-const _INFO_IGN = 'input, select, textarea, button, label';
-let _infoSel = '';   // id på den markerede info-boks (orange kant), overlever re-render
 
 function renderInfo() {
   const list = document.getElementById('infoList');
@@ -205,28 +202,23 @@ function renderInfo() {
     const box = infoBokse.find(b => b.id === id);
     if (!box) return;
 
-    // Betjening som i afviklingen: klik = markér (orange kant) · dobbeltklik = åbn rettelse · dobbeltklik
-    // igen = luk (gemmer automatisk, hvis noget er ændret). GEM gemmer og lader boksen stå åben.
-    card.title = 'Dobbeltklik for at rette';
-    if (id === _infoSel) card.classList.add('selected');
-    card.addEventListener('click', e => {
-      if (e.target.closest(_INFO_IGN)) return;
-      _infoSel = id;
-      list.querySelectorAll('[data-box].selected').forEach(x => x.classList.remove('selected'));
-      card.classList.add('selected');
-    });
-    card.addEventListener('dblclick', async e => {
-      if (e.target.closest(_INFO_IGN)) return;
-      _infoSel = id;
-      if (!box.editMode) {
+    // Betjening som i afviklingen (fælles hjælpere i app-utils.js): klik = markér (orange kant) · dobbeltklik =
+    // åbn rettelse · dobbeltklik igen = luk (gemmer automatisk, hvis noget er ændret; fejler gem, bliver boksen
+    // åben). GEM gemmer og lader boksen stå åben.
+    wireSelectable(card, 'info', id);
+    wireDblEdit(card, {
+      isOpen: () => !!box.editMode,
+      open: () => {
         box.editMode = true; renderInfo();
         const f = [...document.querySelectorAll('#infoList [data-box]')].find(x => x.dataset.box === id);
         const inp = f && f.querySelector('[data-field="overskrift"]'); if (inp) inp.focus();
-        return;
-      }
-      box.editMode = false;
-      if (_infoDirty.has(id)) { try { await saveInfoBokse('Gemt ✓'); } catch { toast('Fejl ved gem', 'err'); } }
-      renderInfo();
+      },
+      isDirty: () => _infoDirty.has(id),
+      save: async () => {
+        try { await saveInfoBokse('Gemt ✓'); box.editMode = false; } catch { toast('Fejl ved gem', 'err'); }
+        renderInfo();
+      },
+      close: () => { box.editMode = false; renderInfo(); }
     });
 
     // DISPLAY-mode: skraldespand → slet blok (rettelse åbnes med dobbeltklik).
@@ -242,7 +234,7 @@ function renderInfo() {
     }
 
     // EDIT-mode. Side 1 spejles til box.indhold (afviklings-preview + /api/vmix). Tilføj/fjern side og
-    // Ryd alt ændrer KUN hukommelsen — gemmes først ved GEM; ANNULLER genindlæser og kasserer.
+    // RYD ændrer KUN hukommelsen — gemmes ved GEM, eller når boksen lukkes med dobbeltklik.
     card.querySelector('[data-field="overskrift"]').addEventListener('input', e => { box.overskrift = e.target.value; _infoDirty.add(box.id); });
     // "Som skrevet" (ellers VERSALER i grafikken): overskrift_fri / indhold_fri — gemmes ved GEM.
     card.querySelectorAll('[data-fri]').forEach(cb => cb.addEventListener('change', () => { box[cb.dataset.fri] = cb.checked; _infoDirty.add(box.id); }));
@@ -271,6 +263,7 @@ function renderInfo() {
     }));
     card.querySelector('[data-act="ryd"]').addEventListener('click', () => {
       box.overskrift = ''; box.sider = ['']; box.indhold = '';
+      box.overskrift_fri = false; box.indhold_fri = false;   // RYD nulstiller også "Som skrevet" (VERSALER igen)
       _infoDirty.add(box.id); renderInfo(); // bliver i edit-mode, felter ryddet
     });
     card.querySelector('[data-act="gem"]').addEventListener('click', async () => {

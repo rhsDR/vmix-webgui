@@ -990,11 +990,12 @@
       padding-bottom: 6px;
       border-bottom: 1px solid #222;
     }
-    /* SUBS + INFO: klik = markér (orange kant, som i afviklingen) · dobbeltklik = ret. Ingen tekst-markering
-       ved dobbeltklik i visning; felterne i rettelse kan stadig markeres. */
-    .sub-row.selected, #infoList .ticker-block.selected { outline: 2px solid #ff9d2e; outline-offset: -1px; }
-    .sub-row, #infoList .ticker-block { -webkit-user-select: none; user-select: none; }
-    .sub-row input, .sub-row select, #infoList .ticker-block input, #infoList .ticker-block textarea { -webkit-user-select: text; user-select: text; }
+    /* SUBS · INFO · TICKER · CREDITS: klik = markér (orange kant, som i afviklingen) · dobbeltklik = ret
+       (wireSelectable/wireDblEdit i app-utils.js). Ingen tekst-markering ved dobbeltklik i visning; felterne
+       i rettelse kan stadig markeres. */
+    [data-sel-group].selected { outline: 2px solid #ff9d2e; outline-offset: -1px; }
+    [data-sel-group] { -webkit-user-select: none; user-select: none; }
+    [data-sel-group] input, [data-sel-group] select, [data-sel-group] textarea { -webkit-user-select: text; user-select: text; }
     .sub-row {
       display: flex;
       align-items: center;
@@ -1092,6 +1093,10 @@
     .sub-fri { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #bbb; cursor: pointer;
                text-transform: none; letter-spacing: 0; font-weight: 400; white-space: nowrap; }
     .sub-fri input { margin: 0; cursor: pointer; }
+    .form-label > .sub-fri { margin-left: auto; }   /* INFO-fanen: fluebenet yderst til højre i feltets label */
+    /* Sub-side (VENSTRE/HØJRE) i visningen — sideTagHTML() i app-utils.js. */
+    .sub-side-tag { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #93c5fd; background: #15243a;
+                    border: 1px solid #2d4a6a; border-radius: 4px; padding: 2px 8px; flex-shrink: 0; }
     .sub-edit-fields .form-input.navn-input  { font-weight: 700; }
     .sub-edit-fields .form-input.titel-input { color: #aaa; }
     .sub-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
@@ -1279,6 +1284,11 @@
     #infoCards .edit-grid { gap: 8px; }
     #infoCards .edit-actions { margin-top: 10px; }
     #infoCards .info-char-count { font-size: 12px; }
+    /* Info-sider (INFO-fanen + afviklingens rettefelt): ＋ Tilføj side / ✕ fjern side. */
+    .btn.info-side-add { display: inline-block; width: auto; align-self: flex-start; padding: 5px 12px; font-size: 12px;
+                         background: #222; border: 1px solid #333; color: #bbb; }
+    .btn.info-side-del { margin-left: auto; padding: 1px 8px; background: #2a1010; border: 1px solid #4a2020; color: #ef4444; font-size: 11px; }
+    #infoCards .info-side-add { margin-top: 8px; }
     /* INFO-boksene behøver ikke fylde hele panelets bredde — centreret. */
     #infoList { max-width: 1080px; margin: 0 auto; }
 
