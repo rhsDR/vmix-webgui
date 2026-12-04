@@ -53,10 +53,27 @@ async function refreshCredits() {
       items: creditsRaw.map(r => ({ row: r.id, side: r.side, orden: r.orden, titel: r.titel || '', navne: r.navne || '' })),
       speed: speedRow ? parseFloat(speedRow.value) : 30
     };
+    // Bevar åbne rettelser: egne gem og andres ændringer (realtime → refreshCredits) må ikke lukke et kort,
+    // man er i gang med at rette (før forsvandt rettelsen — og et nyt, ikke-gemt kort).
+    const open = (creditsData.items || []).filter(it => it.editMode);
     initCreditsFromData(data);
+    open.forEach(o => {
+      if (o.isNew) { creditsData.items.push(o); return; }
+      const it = creditsData.items.find(x => String(x.row) === String(o.row));
+      if (it) { it.editMode = true; it.buf = o.buf; }
+    });
+    // GEM (bliv åben): genåbn det netop gemte kort. Et nyt kort findes på indhold (POST returnerer ikke id).
+    if (_crReopen) {
+      const k = _crReopen; _crReopen = null;
+      const it = k.row != null
+        ? creditsData.items.find(x => String(x.row) === String(k.row))
+        : creditsData.items.slice().reverse().find(x => x.side === k.side && Number(x.orden) === Number(k.orden) && x.titel === k.titel && x.navne === k.navne);
+      if (it) { it.editMode = true; it.buf = { titel: it.titel, navne: it.navne }; }
+    }
   } catch { /* stille */ }
   renderCredits();
 }
+let _crReopen = null;   // {row} / {side,orden,titel,navne}: kort der skal genåbnes efter GEM (saveCreditItem)
 
 function renderCredits() {
   const container = document.getElementById('creditsList');
@@ -200,17 +217,17 @@ function buildCreditCard(item, side) {
         <input class="form-input" id="crt-${item.row}" value="${esc(item.buf.titel)}" placeholder="Titel (f.eks. VÆRTER)">
         <textarea class="form-input" id="crn-${item.row}" placeholder="Ét navn per linje">${esc(item.buf.navne)}</textarea>
         <div style="display:flex;gap:8px;margin-top:2px;">
-          <button class="btn btn-save" id="crg-${item.row}">GEM</button>
-          <button class="btn btn-cancel" id="cra-${item.row}">ANNULLER</button>
+          <button class="btn btn-reset" id="crr-${item.row}">RYD</button>
+          <button class="btn btn-save" id="crg-${item.row}" title="Gem (dobbeltklik på kortet lukker og gemmer også)">GEM</button>
         </div>
       </div>`;
     card.querySelector('#crt-' + item.row).addEventListener('input', e => { item.buf.titel = e.target.value; });
     card.querySelector('#crn-' + item.row).addEventListener('input', e => { item.buf.navne = e.target.value; });
-    card.querySelector('#crg-' + item.row).addEventListener('click', () => saveCreditItem(item));
-    card.querySelector('#cra-' + item.row).addEventListener('click', () => {
-      if (item.isNew) creditsData.items = creditsData.items.filter(i => i !== item);
-      else item.editMode = false;
-      renderCredits();
+    card.querySelector('#crg-' + item.row).addEventListener('click', () => saveCreditItem(item, true));   // GEM: bliv åben
+    card.querySelector('#crr-' + item.row).addEventListener('click', () => {
+      item.buf.titel = ''; item.buf.navne = '';
+      card.querySelector('#crt-' + item.row).value = '';
+      card.querySelector('#crn-' + item.row).value = '';
     });
     setTimeout(() => { const el = card.querySelector('#crt-' + item.row); if (el) el.focus(); }, 30);
   } else {
@@ -222,17 +239,25 @@ function buildCreditCard(item, side) {
           <div class="credit-card-navne">${navneLines.map(esc).join('<br>')}</div>
         </div>
         <div class="credit-card-actions">
-          <button class="icon-btn" id="creb-${item.row}" title="Rediger">✏️</button>
           <button class="icon-btn" id="crdel-${item.row}" title="Slet">🗑</button>
         </div>
       </div>`;
-    card.querySelector('#creb-' + item.row).addEventListener('click', () => {
-      item.buf = { titel: item.titel, navne: item.navne };
-      item.editMode = true;
-      renderCredits();
-    });
     card.querySelector('#crdel-' + item.row).addEventListener('click', () => deleteCreditItem(item));
   }
+  // Betjening som SUBS/INFO (app-utils.js): klik = markér · dobbeltklik = ret · dobbeltklik igen = gem (hvis
+  // ændret) og luk. Et nyt, tomt kort forsvinder, når det lukkes.
+  wireSelectable(card, 'credits', String(item.row));
+  wireDblEdit(card, {
+    isOpen: () => !!item.editMode,
+    open: () => { item.buf = { titel: item.titel, navne: item.navne }; item.editMode = true; renderCredits(); },
+    isDirty: () => (item.buf.titel || '') !== (item.titel || '') || (item.buf.navne || '') !== (item.navne || ''),
+    save: () => saveCreditItem(item),
+    close: () => {
+      if (item.isNew) creditsData.items = creditsData.items.filter(i => i !== item);
+      else item.editMode = false;
+      renderCredits();
+    }
+  });
   return card;
 }
 
@@ -286,22 +311,30 @@ function addCreditItem(side) {
   renderCredits();
 }
 
-async function saveCreditItem(item) {
+// keepOpen (GEM-knappen): kortet genåbnes efter genindlæsningen. Fejler gem, bliver kortet åbent (rettelsen
+// bevares). Returnerer true/false.
+async function saveCreditItem(item, keepOpen) {
   item.titel = item.buf.titel;
   item.navne = item.buf.navne;
+  const wasNew = !item.row || String(item.row).startsWith('new');
   try {
     const creditBody = { side: item.side, orden: item.orden, titel: item.titel, navne: item.navne, projekt_id: aktivProjektId };
-    if (!item.row || String(item.row).startsWith('new')) {
+    if (wasNew) {
       await sbPost('credits', creditBody);
     } else {
       await sbPatch('credits?id=eq.' + item.row, creditBody);
     }
     toast('Gemt ✓', 'ok');
+    item.editMode = false; item.isNew = false;   // listen genopbygges fra DB (refreshCredits)
+    _crReopen = keepOpen
+      ? (wasNew ? { side: item.side, orden: item.orden, titel: item.titel, navne: item.navne } : { row: item.row })
+      : null;
     await refreshCredits();
+    return true;
   } catch {
-    item.editMode = false;
     toast('Fejl ved gem', 'err');
     renderCredits();
+    return false;
   }
 }
 

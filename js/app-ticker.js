@@ -38,7 +38,6 @@ function buildTickerBlock(i) {
         <span class="ticker-num">TICKER ${i + 1}</span>
       </div>
       <div class="ticker-header-right">
-        ${!t.editMode ? `<button class="icon-btn" id="teb-${i}" title="Rediger">✏️</button>` : ''}
         <button class="icon-btn" id="tcol-${i}" title="Fold ind/ud">
           <i class="collapse-arrow">▴</i>
         </button>
@@ -58,8 +57,20 @@ function buildTickerBlock(i) {
   });
   block.querySelector('#tcol-' + i).addEventListener('click', e => { e.stopPropagation(); toggleTickerCollapse(i); });
 
-  const eb = block.querySelector('#teb-' + i);
-  if (eb) eb.addEventListener('click', e => { e.stopPropagation(); enterTickerEdit(i); });
+  // Betjening som SUBS/INFO (app-utils.js): klik = markér · dobbeltklik = ret · dobbeltklik igen = gem (hvis
+  // ændret) og luk. Klik på overskriftslinjen folder stadig ind/ud — derfor virker dobbeltklik ikke dér.
+  wireSelectable(block, 'ticker', block.id);
+  wireDblEdit(block, {
+    ignore: '.ticker-header',
+    isOpen: () => !!t.editMode,
+    open: () => {
+      enterTickerEdit(i);
+      const f = document.getElementById('tov-' + i); if (f) f.focus();
+    },
+    isDirty: () => (t.buf.overskrift || '').toUpperCase() !== (t.overskrift || '') || (t.buf.tekst || '') !== (t.tekst || ''),
+    save: () => saveTickerRow(i),
+    close: () => { t.editMode = false; rerenderTicker(i); }
+  });
 
   return block;
 }
@@ -90,9 +101,8 @@ function buildTickerEdit(i) {
       </div>
     </div>
     <div class="edit-actions">
-      <button class="btn btn-save"   id="tgem-${i}">💾 GEM</button>
-      <button class="btn btn-cancel" id="tann-${i}">ANNULLER</button>
       <button class="btn btn-reset"  id="tnul-${i}">RYD</button>
+      <button class="btn btn-save"   id="tgem-${i}" title="Gem (dobbeltklik på tickeren lukker og gemmer også)">💾 GEM</button>
     </div>
   `;
 
@@ -104,8 +114,7 @@ function buildTickerEdit(i) {
     t.buf.overskrift = val;
   });
 
-  div.querySelector('#tgem-' + i).addEventListener('click', () => saveTickerRow(i));
-  div.querySelector('#tann-' + i).addEventListener('click', () => { t.editMode = false; rerenderTicker(i); });
+  div.querySelector('#tgem-' + i).addEventListener('click', () => saveTickerRow(i, true));   // GEM: bliv åben
   div.querySelector('#tnul-' + i).addEventListener('click', () => {
     t.buf.overskrift = ''; t.buf.tekst = '';
     div.querySelector('#tov-' + i).value = '';
@@ -158,17 +167,25 @@ function enterTickerEdit(i) {
   rerenderTicker(i);
 }
 
-async function saveTickerRow(i) {
+// keepOpen (GEM-knappen): feltet bliver stående åbent. Dobbeltklik-luk: lukker — men fejler gem, åbnes feltet
+// igen, så rettelsen ikke går tabt.
+async function saveTickerRow(i, keepOpen) {
   const t = tickers[i];
-  t.overskrift = t.buf.overskrift.toUpperCase();
-  t.tekst      = t.buf.tekst;
-  t.editMode   = false;
+  t.overskrift = (t.buf.overskrift || '').toUpperCase();
+  t.tekst      = t.buf.tekst || '';
+  t.buf        = { overskrift: t.overskrift, tekst: t.tekst };   // feltet viser den gemte (versal-)overskrift
+  t.editMode   = !!keepOpen;
   t.savePending = true;
   rerenderTicker(i);
   try {
     await sbPatch('tickers?projekt_id=eq.' + aktivProjektId + '&slot=eq.' + (i + 1), { overskrift: t.overskrift, tekst: t.tekst });
     toast('Gemt ✓', 'ok');
-  } catch { toast('Fejl ved gem', 'err'); }
+    return true;
+  } catch {
+    toast('Fejl ved gem', 'err');
+    if (!t.editMode) { t.editMode = true; rerenderTicker(i); }
+    return false;
+  }
   finally { t.savePending = false; }
 }
 
