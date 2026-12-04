@@ -1340,10 +1340,9 @@ function renderGrafik() {
 }
 
 // ── TV-AFVIKLING (isoleret fra kampdag renderGrafik) ─────────────────────────
-// Afviklings-menu for TV-projekter, bygget som Kampdags GRAFIK: sub-faner pr. grafik-kategori
-// der findes i projektet (INFO + hver custom-grafik), hver med rækker med ＋(makro)/PRW/
-// < OUT/> IN, plus AFVIKLING med makroer. Preview vises i højre panel. Kun projektets egne
-// grafikker. Info-bokse styres via trigger info_<id> (output i GRAFIK SETUP, tekst i INFO).
+// TV-projekternes topfane AFVIKLING (renderGrafikTV): rundownen (hovedlisten + grupper) med PRW / < OUT / > IN
+// pr. blok, PREVIEW + ON AIR i højre side. Kun projektets egne grafikker. Makroer og Companion-links ligger
+// under GRAFIK SETUP. Info-bokse: tekst i INFO, output i GRAFIK SETUP.
 // PRW i TV-afviklingen: custom-grafik ligger på Supabase (andet origin), så vi kan ikke kalde ind i
 // iframen. Hent HTML'en, injicér samme harness som on-air/agent-preview (fonts + __API_ORIGIN/
 // __PROJEKT_ID) og auto-kald runAnimationIN — ellers sidder grafikken bare skjult (intet sker).
@@ -1605,7 +1604,7 @@ function _tvAfviklingPool() {
     const cat = ['sub', 'info', 'ticker', 'credit', 'custom'].includes(g.kategori) ? g.kategori : 'custom';
     // Credit tvinges limegrøn (uanset grafikkens egen g.color) — tydeligt forskellig fra info's teal og vMix' lilla.
     const color = (cat === 'credit') ? '#84cc16' : (g.color || _AFV_CAT_COLOR[cat] || '#888888');
-    const prv = (g.file_url || '') + '?p=' + encodeURIComponent(_pid) + '&preview=1';   // preview-URL (dobbeltklik → PRW)
+    const prv = (g.file_url || '') + '?p=' + encodeURIComponent(_pid) + '&preview=1';   // preview-URL (PRW / auto-preview)
     if (cat === 'sub') {
       (typeof subs !== 'undefined' ? subs : []).forEach((s, i) => {
         if ((s.navn || '').trim() || (s.titel || '').trim())
@@ -1679,10 +1678,10 @@ function _tvMacroerHTML() {
     <div id="mac-list">${rows}</div>`;
 }
 
-// AFVIKLING-fanen: samlet grafik-rundown. ØVERST GRAFIKKER — en redigerbar LISTE (afviklingPulje, dubletter
-// tilladt) over udfyldte grafikker, fyrbare direkte. Nedenunder GRUPPER (kollapsbare). Items trækkes
-// (SortableJS) mellem lister og omrokeres; KOPIÉR laver dubletter (også i GRAFIKKER), TRÆK flytter. Samme
-// grafik kan stå flere steder. Pr. item er køremåde-dropdown + PRW skjult og foldes ud ved DOBBELTKLIK.
+// AFVIKLING-fanen: samlet grafik-rundown. ØVERST hovedlisten (internt "GRAFIKKER"/afviklingPulje) — en
+// redigerbar LISTE (dubletter tilladt) over udfyldte grafikker, fyrbare direkte. Nedenunder GRUPPER
+// (kollapsbare). Items trækkes (SortableJS) mellem lister og omrokeres; KOPIÉR laver dubletter, TRÆK flytter.
+// Samme grafik kan stå flere steder. DOBBELTKLIK åbner rettefeltet (tekst + køremåde); PRW/IN/OUT er altid synlige.
 function _tvAfviklingHTML() {
   const pool = _tvAfviklingPool();
   const poolByRef = {}; pool.forEach(p => { poolByRef[p.ref] = p; });
@@ -1703,8 +1702,8 @@ function _tvAfviklingHTML() {
   if (_afvSyncPulje(pool)) saveAfviklingPulje();
   const puljeItems = afviklingPulje.map(it => ({ it, p: poolByRef[it.ref] })).filter(x => x.p);
 
-  // Fælles række-builder (bruges af både GRAFIKKER-listen og grupper). key = item.id (unik, også i puljen nu).
-  // Kontroller (køremåde + PRW) ligger FØR IN/OUT og er skjult til dobbeltklik, så IN/OUT bliver yderst til højre.
+  // Fælles række-builder (bruges af både hovedlisten og grupper). key = item.id (unik, også i puljen nu).
+  // PRW / < OUT / > IN står altid yderst til højre; rettefeltet (dobbeltklik) foldes ud under navnelinjen.
   const _rowHTML = (p, ctx) => {
     const key = ctx.key;
     const sel = _afvMultiSel.has(key) ? ' selected' : '';
@@ -2331,11 +2330,11 @@ async function _afvRebuildFromDom(container) {
 async function _afvSetItemMode(grpId, itemId, mode) {
   const g = _afvFindGrp(grpId); if (!g) return;
   const it = (g.items || []).find(x => x.id === itemId); if (!it) return;
-  it.mode = mode; await saveAfviklingGrupper();   // ingen re-render → bevar dropdown-fokus
+  it.mode = mode; await saveAfviklingGrupper();   // kaldes fra _afvEditSave (som selv re-renderer)
 }
 async function _afvSetPuljeItemMode(itemId, mode) {
   const it = afviklingPulje.find(x => x.id === itemId); if (!it) return;
-  it.mode = mode; await saveAfviklingPulje();   // ingen re-render → bevar dropdown-fokus
+  it.mode = mode; await saveAfviklingPulje();   // kaldes fra _afvEditSave (som selv re-renderer)
 }
 
 // Fyr en grafik-enhed RÅT (type-passende), parallelt til de eksisterende afviklings-handlere.

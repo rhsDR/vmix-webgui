@@ -1081,15 +1081,7 @@
       letter-spacing: 1px;
       font-weight: 700;
     }
-    .sub-edit-fields {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      flex: 1;
-    }
-    .sub-edit-fields .form-input { width: 100%; padding: 5px 8px; font-size: 13px; }
     /* "Som skrevet"-flueben (TV: vis teksten som skrevet i stedet for VERSALER) — SUBS, INFO og afviklingen. */
-    .sub-fri-row { display: flex; gap: 14px; flex-wrap: wrap; }
     .sub-fri { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #bbb; cursor: pointer;
                text-transform: none; letter-spacing: 0; font-weight: 400; white-space: nowrap; }
     .sub-fri input { margin: 0; cursor: pointer; }
@@ -1097,8 +1089,6 @@
     /* Sub-side (VENSTRE/HØJRE) i visningen — sideTagHTML() i app-utils.js. */
     .sub-side-tag { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #93c5fd; background: #15243a;
                     border: 1px solid #2d4a6a; border-radius: 4px; padding: 2px 8px; flex-shrink: 0; }
-    .sub-edit-fields .form-input.navn-input  { font-weight: 700; }
-    .sub-edit-fields .form-input.titel-input { color: #aaa; }
     .sub-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
 
     /* ── TV SUBS-fane (kun projektType==='tv') — egne klasser, rører ikke kampdags .subs-grid m.fl. ── */
@@ -1159,7 +1149,6 @@
     /* Sikkerhedsnet: smalt sub-kort → ombryd knapperne til ny linje i stedet for at overløbe preview.
        Scopet til TV-sub-kort (.subs-tv); kampdag-sub-kort uberørt. */
     .subs-tv .sub-row { flex-wrap: wrap; row-gap: 8px; }
-    .subs-tv .sub-edit-fields { min-width: 200px; }
     .sub-tv-wrap { margin-bottom: 10px; }
     .sub-tv-del { font-size: 18px; color: #7a3b3b; flex-shrink: 0; }
     .sub-tv-del:hover { color: #ef4444; }
@@ -1201,8 +1190,6 @@
     }
     .btn-sm.save   { background: var(--orange); color: #fff; }
     .btn-sm.save:hover { filter: brightness(1.1); }
-    .btn-sm.cancel { background: #222; color: #a3a3a3; border: 1px solid #333; }
-    .btn-sm.cancel:hover { color: #fff; }
     .btn-sm.reset  { background: transparent; color: #979797; border: 1px solid #2a2a2a; }
     .btn-sm.reset:hover { color: var(--red); border-color: var(--red); }
 
@@ -1566,8 +1553,6 @@
 
     /* Pulje øverst: udfyldte grafikker der ikke er i en gruppe — fyrbare rækker (klar til afvikling) */
     .afv-pulje { border: 1px dashed #3a3a3a; border-radius: 8px; background: #141414; padding: 10px 12px; margin-bottom: 10px; }
-    .afv-pulje-head { font-size: 15px; font-weight: 700; letter-spacing: 1px; color: #bbb; margin-bottom: 8px; }
-    .afv-pulje-sub { font-size: 14px; color: #aaa; font-weight: 400; letter-spacing: 0; }
     .afv-pulje-list { min-height: 36px; }   /* arver kolonne-layout fra .afv-item-list */
 
     /* Rundown-item (kompakt kort). Kontroller (køremåde + PRW) ligger FØR IN/OUT i DOM og er skjult til
@@ -1589,7 +1574,7 @@
     }
     .afv-edit-row { display: flex; gap: 8px; }
     .afv-edit-row > .form-input { flex: 1; min-width: 0; }
-    .afv-edit-row .afv-edit-sidevalg { flex: 0 0 150px; }
+    .afv-edit-row .afv-edit-sidevalg { flex: 0 0 150px; align-self: flex-start; }
     .afv-edit-side { display: flex; gap: 8px; align-items: flex-start; }
     .afv-edit-ta { flex: 1; min-width: 0; }
     .afv-edit-ta textarea { width: 100%; box-sizing: border-box; resize: none; overflow: hidden; }   /* auto-højde (_infoRenderOverlay) */
@@ -1602,7 +1587,6 @@
     .sub-row .afv-item-edit { padding-left: 0; }
     .sub-edit-bar { justify-content: flex-end; }
     .sub-edit-bar .btn-sm.save { margin-left: 0; }
-    .afv-edit-row .afv-edit-sidevalg { align-self: flex-start; }
     .afv-item-edit > .sub-fri { align-self: flex-start; }
     /* Fast knapbredde: usynlig "bredeste tekst" + aktuel tekst i samme grid-celle → knappen skifter aldrig størrelse. */
     .afv-btn-fix { display: inline-grid; justify-items: center; }
@@ -1627,7 +1611,6 @@
       background: #15243a; border: 1px solid #3b82f6; color: #fff;
       padding: 5px 8px; border-radius: 5px; font-size: 13px; font-weight: 600; cursor: pointer; max-width: 200px;
     }
-    .afv-hint { font-size: 14px; line-height: 1.6; color: #aaa; margin: 0 2px 12px; }
     /* SortableJS ghost (pladsholder under drag) */
     .afv-drag-ghost { opacity: .4; }
     .sortable-chosen { cursor: grabbing; }
@@ -1835,10 +1818,6 @@
     .grafik-btn-prw { background: #1a2a3a; color: #60a5fa; border: 1px solid #2a4a6a; }
     .grafik-btn-prw:hover { filter: brightness(1.3); }
     .grafik-btn-prw.active { background: #1e3a5a; color: #93c5fd; border-color: #60a5fa; }
-    /* INFO step-knap (grøn IN): fast bredde så label-skift IN / Side X / Ud ikke ændrer knapstørrelse */
-    .tv-info-step { min-width: 96px; text-align: center; }
-    /* INFO PRW-step: samme afvikling i preview — fast bredde så PRW / PRW X / PRW UD fylder det samme */
-    .tv-info-prw-step { min-width: 80px; text-align: center; }
 
     /* Preview */
     .grafik-preview-box {
