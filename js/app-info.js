@@ -18,9 +18,7 @@ async function loadInfoBokse() {
     const v = rows[0] && rows[0].value ? JSON.parse(rows[0].value) : [];
     // Bokse, der står åbne for rettelse lokalt, beholdes med det skrevne. Ellers lukkede hvert faneskift
     // (INFO, AFVIKLING og GRAFIK SETUP genindlæser) dem og kasserede ugemte rettelser. Samme regel som realtime.
-    const _aabne = new Map((Array.isArray(infoBokse) ? infoBokse : []).filter(b => b && b.editMode).map(b => [b.id, b]));
-    infoBokse = Array.isArray(v) ? v.map(rb => (rb && _aabne.get(rb.id)) || rb) : [];
-    _aabne.forEach((lb, id) => { if (!infoBokse.some(b => b && b.id === id)) infoBokse.push(lb); });
+    infoBokse = _infoFletAabne(Array.isArray(v) ? v : []);
     if (typeof _afvSrcOk !== 'undefined') _afvSrcOk.info = true;   // afviklingen må synke (app-grafik.js)
     // Normalisér: hver boks ligger altid på et gyldigt overlay (default Master).
     let changed = false;
@@ -38,6 +36,16 @@ async function loadInfoBokse() {
 }
 
 async function refreshInfo() { await loadInfoBokse(); renderInfo(); }
+
+// Flet en frisk liste (DB/realtime) med de lokale bokse: en boks, der står åben for rettelse, beholdes lokalt
+// (med det skrevne). Mangler den i den friske liste (fx et nyt kort, hvis første gem fejlede, eller slettet af en
+// anden), beholdes den KUN, hvis den har ugemte ændringer — ugemt arbejde smides aldrig væk.
+function _infoFletAabne(remote) {
+  const lokale = new Map((Array.isArray(infoBokse) ? infoBokse : []).filter(b => b && b.editMode).map(b => [b.id, b]));
+  const ud = remote.map(rb => (rb && lokale.get(rb.id)) || rb);
+  lokale.forEach((lb, id) => { if (_infoDirty.has(id) && !ud.some(b => b && b.id === id)) ud.push(lb); });
+  return ud;
+}
 
 async function saveInfoBokse(okMsg) {
   // Side 1 spejles altid til box.indhold, så afviklings-preview og /api/vmix (som læser indhold) matcher.

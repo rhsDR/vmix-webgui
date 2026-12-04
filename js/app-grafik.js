@@ -1343,10 +1343,6 @@ function renderGrafik() {
 // TV-projekternes topfane AFVIKLING (renderGrafikTV): rundownen (hovedlisten + grupper) med PRW / < OUT / > IN
 // pr. blok, PREVIEW + ON AIR i højre side. Kun projektets egne grafikker. Makroer og Companion-links ligger
 // under GRAFIK SETUP. Info-bokse: tekst i INFO, output i GRAFIK SETUP.
-// PRW i TV-afviklingen: custom-grafik ligger på Supabase (andet origin), så vi kan ikke kalde ind i
-// iframen. Hent HTML'en, injicér samme harness som on-air/agent-preview (fonts + __API_ORIGIN/
-// __PROJEKT_ID) og auto-kald runAnimationIN — ellers sidder grafikken bare skjult (intet sker).
-// __IS_PREVIEW=false → viser RIGTIGT projektdata (grafikken falder selv tilbage til demo hvis tom).
 // Preview-rammens indlæsning. _prvGen = løbenummer pr. indlæsning: en hentning, som en nyere har overhalet,
 // kasseres (ellers kunne en langsom, ældre hentning vinde), og rammen tæller kun som "indlæst", når dens
 // __PRV_GEN matcher (ikke et gammelt dokument, der er ved at blive udskiftet). _prvLoading = en hentning er i gang.
@@ -1359,6 +1355,10 @@ function _prvWarm(f, url) {
   } catch (e) { return false; }   // fx direkte src (andet origin) → aldrig "indlæst"
 }
 
+// PRW i TV-afviklingen: custom-grafik ligger på Supabase (andet origin), så vi kan ikke kalde ind i
+// iframen. Hent HTML'en, injicér samme harness som on-air/agent-preview (fonts + __API_ORIGIN/
+// __PROJEKT_ID) og auto-kald runAnimationIN — ellers sidder grafikken bare skjult (intet sker).
+// __IS_PREVIEW=false → viser RIGTIGT projektdata (grafikken falder selv tilbage til demo hvis tom).
 // msg (valgfri) = vmixData-besked med panelets nyeste data (_afvPrvMsg) — sendes ind lige før runAnimationIN, så
 // preview ikke viser den (evt. 5 s CDN-cachede) tekst, grafikken selv hentede ved indlæsning.
 async function _tvLoadPreview(url, container, mode, slot, msg) {

@@ -33,7 +33,9 @@ function initCreditsFromData(data) {
   }));
 }
 
+// Returnerer true, når listen blev hentet (false ved fx netfejl — så vises den lokale liste uændret).
 async function refreshCredits() {
+  let ok = false;
   try {
     const pid = aktivProjektId;
     const [creditsRaw, settingsRaw] = await Promise.all([
@@ -70,8 +72,10 @@ async function refreshCredits() {
         : creditsData.items.slice().reverse().find(x => x.side === k.side && Number(x.orden) === Number(k.orden) && x.titel === k.titel && x.navne === k.navne);
       if (it) { it.editMode = true; it.buf = { titel: it.titel, navne: it.navne }; }
     }
+    ok = true;
   } catch { /* stille */ }
   renderCredits();
+  return ok;
 }
 let _crReopen = null;   // {row} / {side,orden,titel,navne}: kort der skal genåbnes efter GEM (saveCreditItem)
 
@@ -347,7 +351,12 @@ async function saveCreditItem(item, keepOpen) {
     _crReopen = keepOpen
       ? (wasNew ? { side: item.side, orden: item.orden, titel: item.titel, navne: item.navne } : { row: item.row })
       : null;
-    await refreshCredits();
+    if (!(await refreshCredits())) {
+      _crReopen = null;   // genåbnes ikke senere ved en tilfældig genindlæsning
+      // Gemt, men listen kunne ikke hentes igen: et NYT kort har stadig sit midlertidige id, så et nyt GEM ville
+      // oprette det to gange. Fjern det lokalt — det dukker op ved næste genindlæsning (realtime/genforbindelse).
+      if (wasNew) { creditsData.items = creditsData.items.filter(i => i !== item); renderCredits(); }
+    }
     return true;
   } catch {
     toast('Fejl ved gem', 'err');
