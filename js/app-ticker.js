@@ -171,6 +171,7 @@ function enterTickerEdit(i) {
 // igen, så rettelsen ikke går tabt.
 async function saveTickerRow(i, keepOpen) {
   const t = tickers[i];
+  const _prev = { overskrift: t.overskrift, tekst: t.tekst };   // det i databasen — rulles tilbage hertil ved gem-fejl
   t.overskrift = (t.buf.overskrift || '').toUpperCase();
   t.tekst      = t.buf.tekst || '';
   t.buf        = { overskrift: t.overskrift, tekst: t.tekst };   // feltet viser den gemte (versal-)overskrift
@@ -183,9 +184,23 @@ async function saveTickerRow(i, keepOpen) {
     return true;
   } catch {
     toast('Fejl ved gem', 'err');
-    if (!t.editMode) { t.editMode = true; rerenderTicker(i); }
+    // Gem fejlede: rul tilbage til databasen (så tickeren stadig er "ændret") og lad rettelsen stå åben med det
+    // skrevne — GEM/dobbeltklik prøver igen. (Før så feltet "gemt" ud, og næste dobbeltklik lukkede bare.)
+    Object.assign(t, _prev); t.editMode = true; t.savePending = false; rerenderTicker(i);
     return false;
   }
   finally { t.savePending = false; }
+}
+
+// ON AIR/BREAKING-knapperne + blokkens on-air-farve opdateres på stedet (ingen gentegning). Bruges, når en anden
+// operatør skifter status, mens tickeren står åben for rettelse her (tekstfelterne må ikke rives væk).
+function _tickerSyncHeader(i) {
+  const t = tickers[i], block = document.getElementById('ticker-' + i);
+  if (!t || !block) return;
+  block.classList.toggle('on-air', !!(t.onAir && !t.breaking));
+  block.classList.toggle('on-air-breaking', !!(t.onAir && t.breaking));
+  const oa = block.querySelector('#toa-' + i), br = block.querySelector('#tbr-' + i);
+  if (oa) oa.classList.toggle('active', !!t.onAir);
+  if (br) br.classList.toggle('active', !!t.breaking);
 }
 

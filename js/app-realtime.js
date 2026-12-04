@@ -64,7 +64,15 @@ function applyTickerRow(row) {
   if (row.projekt_id !== aktivProjektId) return;
   const i = row.slot - 1;
   if (i < 0 || i > 19) return;
-  if (tickers[i].editMode || tickers[i].savePending) return;
+  if (tickers[i].editMode || tickers[i].savePending) {
+    // Åben rettelse (eller gem i gang): tekstfelterne røres ikke — men ON AIR/BREAKING skal altid vise sandheden,
+    // for en anden operatør kan tænde/slukke tickeren, mens den står åben her. Knapperne skiftes på stedet.
+    const t = tickers[i];
+    if (!t.onAirPending)    t.onAir    = row.on_air === true;
+    if (!t.breakingPending) t.breaking = row.breaking === true;
+    if (typeof _tickerSyncHeader === 'function') _tickerSyncHeader(i);
+    return;
+  }
   const prev = tickers[i];
   const merged = { ...prev, overskrift: row.overskrift || '', tekst: row.tekst || '',
     onAir: row.on_air === true, breaking: row.breaking === true };

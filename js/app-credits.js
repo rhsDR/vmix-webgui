@@ -78,6 +78,10 @@ let _crReopen = null;   // {row} / {side,orden,titel,navne}: kort der skal genå
 function renderCredits() {
   const container = document.getElementById('creditsList');
   if (!container) return;
+  // Husk feltet man skriver i (og markøren): en gentegning (realtime fra andre, eget GEM) må ikke smide den ud.
+  const _ae = document.activeElement;
+  const _foc = (_ae && /^cr[tn]-/.test(_ae.id || '') && container.contains(_ae))
+    ? { id: _ae.id, s: _ae.selectionStart, e: _ae.selectionEnd } : null;
   container.innerHTML = '';
 
   // Speed bar
@@ -158,6 +162,10 @@ function renderCredits() {
   cols.appendChild(buildCol('V', 'Venstre kolonne'));
   cols.appendChild(buildCol('H', 'Højre kolonne'));
   container.appendChild(cols);
+  if (_foc) {
+    const el = document.getElementById(_foc.id);
+    if (el) { el.focus(); try { el.setSelectionRange(_foc.s, _foc.e); } catch (e) {} }
+  }
 }
 
 let dragSrc = null;
@@ -166,11 +174,14 @@ function buildCreditCard(item, side) {
   const card = document.createElement('div');
   card.className = 'credit-card';
   card.id = 'credit-' + item.row;
-  card.draggable = true;
+  // Træk kun i visning: i et åbent kort skal man kunne markere tekst (og på tablet rulle/markere) i felterne.
+  card.draggable = !item.editMode;
+  card.classList.toggle('editMode-active', !!item.editMode);
   card.dataset.row = item.row;
   card.dataset.side = side;
 
   card.addEventListener('dragstart', e => {
+    if (item.editMode) return;   // fx tekst trukket i et felt i et åbent kort — ikke et kort-træk
     dragSrc = item.row;
     card.classList.add('dragging');
     e.dataTransfer.effectAllowed = 'move';
@@ -193,23 +204,25 @@ function buildCreditCard(item, side) {
   });
   card.addEventListener('dragenter', e => { e.preventDefault(); });
 
-  // Touch support
-  let touchStartY = 0;
-  card.addEventListener('touchstart', e => {
-    touchStartY = e.touches[0].clientY;
-    dragSrc = item.row;
-    card.classList.add('dragging');
-  }, { passive: true });
-  card.addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
-  card.addEventListener('touchend', e => {
-    card.classList.remove('dragging');
-    const touch = e.changedTouches[0];
-    const el = document.elementFromPoint(touch.clientX, touch.clientY);
-    const target = el && el.closest('.credit-card');
-    if (target && target.dataset.row !== String(item.row)) {
-      reorderCredits(item.row, target.dataset.row, target.dataset.side || side);
-    }
-  });
+  // Touch support (kun i visning — se draggable ovenfor)
+  if (!item.editMode) {
+    let touchStartY = 0;
+    card.addEventListener('touchstart', e => {
+      touchStartY = e.touches[0].clientY;
+      dragSrc = item.row;
+      card.classList.add('dragging');
+    }, { passive: true });
+    card.addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
+    card.addEventListener('touchend', e => {
+      card.classList.remove('dragging');
+      const touch = e.changedTouches[0];
+      const el = document.elementFromPoint(touch.clientX, touch.clientY);
+      const target = el && el.closest('.credit-card');
+      if (target && target.dataset.row !== String(item.row)) {
+        reorderCredits(item.row, target.dataset.row, target.dataset.side || side);
+      }
+    });
+  }
 
   if (item.editMode) {
     card.innerHTML = `
@@ -229,7 +242,11 @@ function buildCreditCard(item, side) {
       card.querySelector('#crt-' + item.row).value = '';
       card.querySelector('#crn-' + item.row).value = '';
     });
-    setTimeout(() => { const el = card.querySelector('#crt-' + item.row); if (el) el.focus(); }, 30);
+    // Markøren i Titel KUN når kortet lige er åbnet — ikke ved hver gentegning (så hoppede den midt i skrivningen).
+    if (item._focus) {
+      item._focus = false;
+      setTimeout(() => { const el = card.querySelector('#crt-' + item.row); if (el) el.focus(); }, 30);
+    }
   } else {
     const navneLines = item.navne.split(/[\n,]/).map(n => n.trim()).filter(Boolean);
     card.innerHTML = `
@@ -249,7 +266,7 @@ function buildCreditCard(item, side) {
   wireSelectable(card, 'credits', String(item.row));
   wireDblEdit(card, {
     isOpen: () => !!item.editMode,
-    open: () => { item.buf = { titel: item.titel, navne: item.navne }; item.editMode = true; renderCredits(); },
+    open: () => { item.buf = { titel: item.titel, navne: item.navne }; item.editMode = true; item._focus = true; renderCredits(); },
     isDirty: () => (item.buf.titel || '') !== (item.titel || '') || (item.buf.navne || '') !== (item.navne || ''),
     save: () => saveCreditItem(item),
     close: () => {
@@ -306,7 +323,7 @@ function addCreditItem(side) {
     row: tempRow, isNew: true, side,
     orden: maxOrden + 1,
     titel: '', navne: '',
-    editMode: true, buf: { titel: '', navne: '' }
+    editMode: true, _focus: true, buf: { titel: '', navne: '' }
   });
   renderCredits();
 }
@@ -314,6 +331,7 @@ function addCreditItem(side) {
 // keepOpen (GEM-knappen): kortet genåbnes efter genindlæsningen. Fejler gem, bliver kortet åbent (rettelsen
 // bevares). Returnerer true/false.
 async function saveCreditItem(item, keepOpen) {
+  const _prev = { titel: item.titel, navne: item.navne };   // det i databasen — rulles tilbage hertil ved gem-fejl
   item.titel = item.buf.titel;
   item.navne = item.buf.navne;
   const wasNew = !item.row || String(item.row).startsWith('new');
@@ -333,6 +351,9 @@ async function saveCreditItem(item, keepOpen) {
     return true;
   } catch {
     toast('Fejl ved gem', 'err');
+    // Gem fejlede: rul tilbage (så kortet stadig er "ændret") og lad det stå åbent med det skrevne. Et nyt kort
+    // forsvinder derfor ikke længere ved næste dobbeltklik — det prøver at gemme igen.
+    Object.assign(item, _prev); item.editMode = true;
     renderCredits();
     return false;
   }
