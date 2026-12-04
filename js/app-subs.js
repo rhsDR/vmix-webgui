@@ -262,6 +262,8 @@ function _vcRowDbl(row, i) {
 
 async function saveSubRow(i, keepOpen) {
   const s = subs[i];
+  // Det, der står i databasen nu — hukommelsen rulles tilbage hertil, hvis gem fejler.
+  const _prev = { navn: s.navn, titel: s.titel, side: s.side, navn_fri: s.navn_fri, titel_fri: s.titel_fri };
   s.navn  = s.buf.navn;
   s.titel = s.buf.titel;
   s.side  = s.buf.side || 'venstre';
@@ -286,12 +288,20 @@ async function saveSubRow(i, keepOpen) {
     toast('Gemt ✓', 'ok');
     flashSaved(document.getElementById('sub-' + i), 'blue');
     return true;   // afviklingens rettefelt lukker kun ved true (ellers bevares rettelsen)
-  } catch (e) { console.error('[saveSubRow] fejl ved gem af sub plads ' + (i + 1) + ':', e); toast('Fejl ved gem', 'err'); return false; }
+  } catch (e) {
+    console.error('[saveSubRow] fejl ved gem af sub plads ' + (i + 1) + ':', e); toast('Fejl ved gem', 'err');
+    // Gem fejlede: hukommelsen rulles tilbage til databasen, og rettelsen står åben (bufferen beholder det
+    // skrevne) — så GEM/dobbeltklik prøver igen, og intet går tabt. (Før så feltet "gemt" ud.)
+    Object.assign(s, _prev); s.editMode = true; s.savePending = false; rerenderSub(i);
+    return false;
+  }
   finally { s.savePending = false; }
 }
 
 async function saveVmixCallRow(i, keepOpen) {
   const c = vmixCalls[i];
+  const _prev = { navn: c.navn, titel: c.titel, link: c.link, side: c.side };   // rulles tilbage hertil ved gem-fejl
+  let _gemt = false;
   c.navn  = c.buf.navn;
   c.titel = c.buf.titel;
   c.link  = c.buf.link;
@@ -301,6 +311,7 @@ async function saveVmixCallRow(i, keepOpen) {
   rerenderVmixCall(i);
   try {
     await sbPatch('vmix_calls?projekt_id=eq.' + aktivProjektId + '&slot=eq.' + (i + 1), { navn: c.navn, titel: c.titel, link: c.link, side: c.side });
+    _gemt = true;
     toast('Gemt ✓', 'ok');
     flashSaved(document.getElementById('vcall-' + i), 'purple');
     // Synk link til kamp slot
@@ -312,7 +323,11 @@ async function saveVmixCallRow(i, keepOpen) {
       await sbPatch('kampe?projekt_id=eq.' + aktivProjektId + '&slot=eq.' + (i + 1), { vmixcall: c.link });
       rerender(i);
     }
-  } catch { toast('Fejl ved gem', 'err'); }
+  } catch {
+    toast('Fejl ved gem', 'err');
+    // Selve vMix Call-gemmet fejlede (ikke kun kamp-synken bagefter): rul tilbage og lad rettelsen stå åben.
+    if (!_gemt) { Object.assign(c, _prev); c.editMode = true; c.savePending = false; rerenderVmixCall(i); }
+  }
   finally { c.savePending = false; }
 }
 

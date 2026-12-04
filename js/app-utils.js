@@ -94,23 +94,28 @@ const DBL_IGN = 'input, select, textarea, button, label';
 const _selIds = {};   // gruppe → id på det markerede element (overlever re-render)
 function wireSelectable(el, group, id) {
   el.dataset.selGroup = group;
+  el.dataset.selId = id;
   if (_selIds[group] === id) el.classList.add('selected');
   el.addEventListener('click', e => {
     if (e.target.closest(DBL_IGN)) return;
     _selIds[group] = id;
-    document.querySelectorAll('[data-sel-group="' + group + '"].selected').forEach(x => { if (x !== el) x.classList.remove('selected'); });
-    el.classList.add('selected');
+    // Markér ud fra id (ikke selve elementet): en anden klik-handler kan netop have tegnet det forfra
+    // (fx tickerens fold-klik på overskriftslinjen).
+    document.querySelectorAll('[data-sel-group="' + group + '"]').forEach(x => x.classList.toggle('selected', x.dataset.selId === id));
   });
 }
 // o = { isOpen(), open(), isDirty(), save(), close(), ignore? } — save() skal selv lukke rettelsen (og lade
 // den stå åben, hvis gem fejler). ignore = ekstra selector, hvor dobbeltklik ikke gør noget (fx en header).
 function wireDblEdit(el, o) {
-  el.title = 'Dobbeltklik for at rette';
+  el.title = o.isOpen() ? 'Dobbeltklik for at lukke (gemmer ændringer)' : 'Dobbeltklik for at rette';
+  let busy = false;   // et ekstra dobbeltklik, mens gem kører, starter ikke et gem mere
   el.addEventListener('dblclick', async e => {
+    if (busy) return;
     if (e.target.closest(DBL_IGN)) return;
     if (o.ignore && e.target.closest(o.ignore)) return;
     if (!o.isOpen()) { o.open(); return; }
-    if (o.isDirty()) await o.save(); else o.close();
+    if (o.isDirty()) { busy = true; try { await o.save(); } finally { busy = false; } }
+    else o.close();
   });
 }
 

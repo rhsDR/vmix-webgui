@@ -16,7 +16,11 @@ async function loadInfoBokse() {
   try {
     const rows = await sbGet('settings?select=value&key=eq.info_bokse&projekt_id=eq.' + aktivProjektId);
     const v = rows[0] && rows[0].value ? JSON.parse(rows[0].value) : [];
-    infoBokse = Array.isArray(v) ? v : [];
+    // Bokse, der står åbne for rettelse lokalt, beholdes med det skrevne. Ellers lukkede hvert faneskift
+    // (INFO, AFVIKLING og GRAFIK SETUP genindlæser) dem og kasserede ugemte rettelser. Samme regel som realtime.
+    const _aabne = new Map((Array.isArray(infoBokse) ? infoBokse : []).filter(b => b && b.editMode).map(b => [b.id, b]));
+    infoBokse = Array.isArray(v) ? v.map(rb => (rb && _aabne.get(rb.id)) || rb) : [];
+    _aabne.forEach((lb, id) => { if (!infoBokse.some(b => b && b.id === id)) infoBokse.push(lb); });
     if (typeof _afvSrcOk !== 'undefined') _afvSrcOk.info = true;   // afviklingen må synke (app-grafik.js)
     // Normalisér: hver boks ligger altid på et gyldigt overlay (default Master).
     let changed = false;
