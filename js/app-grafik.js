@@ -1634,7 +1634,7 @@ function _afvMatchingMakroer(item) {
   ));
 }
 
-// MACROER-fanen (var Custom): KUN makroer — opret/rediger/slet/KØR + drag-omorden.
+// GRAFIK SETUP → MAKROER (kun TV): makroerne — opret/rediger/slet/KØR + drag-omorden.
 function _tvMacroerHTML() {
   const rows = (makroer || []).length
     ? makroer.map(m => {
@@ -1660,7 +1660,7 @@ function _tvMacroerHTML() {
     : `<div class="grafik-v2-empty">Ingen makroer endnu — klik ＋ Tilføj for at bygge en.</div>`;
   return `
     <div class="grafik-section-head" style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px;">
-      MACROER
+      MAKROER
       <button class="grafik-btn-prw" style="padding:4px 10px;font-size:11px;border-radius:4px;" onclick="openMakroModal()">＋ Tilføj</button>
     </div>
     <div id="mac-list">${rows}</div>`;
@@ -1730,7 +1730,7 @@ function _tvAfviklingHTML() {
     }
     // Rettefelt (dobbeltklik): sub = navn/titel/side · info = overskrift + sider · øvrige = kun køremåde.
     // Flueben "som skrevet" (ellers VERSALER i grafikken). Skriver til bufferen som de øvrige felter.
-    const _friCb = (f, on, lbl, tip) => `<label class="sub-fri" title="${tip}"><input type="checkbox" data-afv-field="${f}"${on ? ' checked' : ''}> ${lbl}</label>`;
+    const _friCb = (f, on, lbl, tip) => friCbHTML(`data-afv-field="${f}"`, on, lbl, tip);
     let editHTML = '';
     if (ed) {
       const c = ed.c;
@@ -1746,10 +1746,7 @@ function _tvAfviklingHTML() {
             <input class="form-input" data-afv-field="titel" value="${esc(c.titel)}" placeholder="Titel">
             ${_friCb('titel_fri', c.titel_fri, 'Som skrevet', 'Vis titlen præcis som skrevet (ellers VERSALER)')}
           </div>
-          <select class="form-input afv-edit-sidevalg" data-afv-field="side" title="Hvilken side grafikken vises i">
-            <option value="venstre"${c.side !== 'hojre' ? ' selected' : ''}>Venstre side</option>
-            <option value="hojre"${c.side === 'hojre' ? ' selected' : ''}>Højre side</option>
-          </select>
+          ${sideSelectHTML('data-afv-field="side"', c.side)}
         </div>`;
       } else if (ed.type === 'info') {
         const flere = c.sider.length > 1;
@@ -1758,12 +1755,15 @@ function _tvAfviklingHTML() {
           + _friCb('overskrift_fri', c.overskrift_fri, 'Som skrevet', 'Vis overskriften præcis som skrevet (ellers VERSALER)')
           + c.sider.map((s, i) => `<div class="afv-edit-side">
               ${flere ? `<span class="afv-edit-sidelbl">SIDE ${i + 1}</span>` : ''}
-              <textarea class="form-input" rows="2" data-afv-field="sidetekst:${i}" placeholder="${i ? 'Side ' + (i + 1) : 'Indhold'}">${esc(s)}</textarea>
-              ${i > 0 ? `<button class="btn afv-edit-sidedel" data-side="${i}" title="Fjern side" style="padding:1px 8px;background:#2a1010;border:1px solid #4a2020;color:#ef4444;font-size:11px;">✕</button>` : ''}
+              <div class="afv-edit-ta">
+                <div class="info-ta-wrap"><textarea class="form-input" rows="2" data-afv-field="sidetekst:${i}" placeholder="${i ? 'Side ' + (i + 1) : 'Indhold'}">${esc(s)}</textarea></div>
+                <div class="info-char-count afv-char-count"></div>
+              </div>
+              ${i > 0 ? `<button class="btn info-side-del afv-edit-sidedel" data-side="${i}" title="Fjern side">✕</button>` : ''}
             </div>`).join('')
           + _friCb('indhold_fri', c.indhold_fri, flere ? 'Som skrevet (alle sider)' : 'Som skrevet', 'Vis indholdet (alle sider) præcis som skrevet (ellers VERSALER)')
           + (c.sider.length < (typeof INFO_MAX_SIDER !== 'undefined' ? INFO_MAX_SIDER : 5)
-            ? `<button class="btn afv-edit-sideadd" style="display:inline-block;width:auto;align-self:flex-start;padding:5px 12px;font-size:12px;background:#222;border:1px solid #333;color:#bbb;">＋ Tilføj side</button>` : '');
+            ? `<button class="btn info-side-add afv-edit-sideadd">＋ Tilføj side</button>` : '');
       }
       editHTML = `<div class="afv-item-edit">
         ${fields}
@@ -1989,10 +1989,7 @@ function _afvFireIn(r) {
   if (p.type === 'info' && pages > 1 && _afvItemLive(p)) {
     const lp = _afvLivePage(p);
     if (lp >= pages) return;
-    const slot = p.slot + '.' + (lp + 1);
-    _setInfoLive(slot);
-    grafiktState[p.trig] = 'in';
-    sbUpsert('settings', { projekt_id: aktivProjektId, key: p.trig, value: 'in', slot }).catch(() => toast('Fejl ved info-trigger', 'err'));
+    _fireRaw({ ...p, slot: p.slot + '.' + (lp + 1) }, false);   // info-IN med "boks.side"
     return;
   }
   if (r.mode === 'raw') _fireRaw(p, false); else fireMakro(r.mode, p.slot || '');
@@ -2020,16 +2017,24 @@ function _afvEditOpen(el) {
   const r = _afvCtxFromEl(el); if (!r) return false;
   const c = _afvContentOf(r.p);
   _afvEdit.set(el.dataset.itemId, {
-    ref: r.p.ref, type: r.p.type, pulje: el.dataset.pulje === '1', grpId: el.dataset.grp || '',
+    ref: r.p.ref, type: r.p.type,
     mode: r.mode, origMode: r.mode, c: JSON.parse(JSON.stringify(c)), orig: JSON.stringify(c)
   });
   return true;
 }
+// Hvor ligger itemet NU — hovedlisten eller en gruppe? Slås op ved gem, for blokken kan være trukket et
+// andet sted hen, mens rettefeltet var åbent (item-id'et følger med, når den flyttes).
+function _afvItemLoc(itemId) {
+  if ((afviklingPulje || []).some(x => x.id === itemId)) return { pulje: true };
+  const g = (afviklingGrupper || []).find(gr => (gr.items || []).some(x => x.id === itemId));
+  return g ? { grpId: g.id } : null;
+}
 const _afvEditDirty = b => JSON.stringify(b.c) !== b.orig;
 // GEM: tekst → subs/info-bokse via de eksisterende gem-veje (samme realtime → on-air-grafikken opdateres);
-// køremåde → kun denne kopi. Feltet forbliver åbent; dobbeltklik lukker.
+// køremåde → kun denne kopi. Feltet forbliver åbent; dobbeltklik lukker. Returnerer false, hvis gem fejlede
+// (så lukker dobbeltklik IKKE, og rettelsen bevares).
 async function _afvEditSave(key, container) {
-  const b = _afvEdit.get(key); if (!b) return;
+  const b = _afvEdit.get(key); if (!b) return true;
   const p = _tvAfviklingPool().find(x => x.ref === b.ref);
   let saved = false;
   if (p && _afvEditDirty(b)) {
@@ -2037,7 +2042,11 @@ async function _afvEditSave(key, container) {
       if (b.type === 'sub') {
         const i = (parseInt(p.slot, 10) || 0) - 1;
         const s = subs[i];
-        if (s) { s.buf = { navn: b.c.navn, titel: b.c.titel, side: b.c.side || 'venstre', navn_fri: !!b.c.navn_fri, titel_fri: !!b.c.titel_fri }; await saveSubRow(i); saved = true; }
+        if (s) {
+          s.buf = { navn: b.c.navn, titel: b.c.titel, side: b.c.side || 'venstre', navn_fri: !!b.c.navn_fri, titel_fri: !!b.c.titel_fri };
+          if (!(await saveSubRow(i))) return false;   // saveSubRow viser selv fejl-toast
+          saved = true;
+        }
       } else if (b.type === 'info') {
         const box = _afvInfoBox(p);
         if (box) {
@@ -2052,7 +2061,7 @@ async function _afvEditSave(key, container) {
           saved = true;
         }
       }
-    } catch (e) { console.error('[afvikling] fejl ved gem af rettelse:', e); toast('Fejl ved gem', 'err'); return; }
+    } catch (e) { console.error('[afvikling] fejl ved gem af rettelse:', e); toast('Fejl ved gem', 'err'); return false; }
     if (saved) {
       b.orig = JSON.stringify(b.c);
       // Andre kopier af samme grafik, der står åbne: vis det gemte (medmindre de selv har ugemte ændringer).
@@ -2062,11 +2071,14 @@ async function _afvEditSave(key, container) {
     }
   }
   if (b.mode !== b.origMode) {
-    if (b.pulje) await _afvSetPuljeItemMode(key, b.mode); else await _afvSetItemMode(b.grpId, key, b.mode);
+    const loc = _afvItemLoc(key);
+    if (loc && loc.pulje) await _afvSetPuljeItemMode(key, b.mode);
+    else if (loc) await _afvSetItemMode(loc.grpId, key, b.mode);
     b.origMode = b.mode;
     if (!saved) toast('Gemt ✓', 'ok');
   }
   renderGrafikTV(container);
+  return true;
 }
 // Alle .afv-item-id'er i visuel (dokument-)rækkefølge: GRAFIKKER først, så grupper. Bruges til Shift-interval
 // og multi-træk-rækkefølge.
@@ -2357,6 +2369,11 @@ function _wireTvAfvikling(container) {
     };
     inp.addEventListener((inp.tagName === 'SELECT' || isCb) ? 'change' : 'input', set);
     if (ed.type === 'sub' && f === 'navn') titleCaseInput(inp, ed.c, f);   // som i SUBS-fanen (titlen: som skrevet)
+    // Info-sider: "N tegn tilbage" (rødt over grænsen) + auto-højde — samme funktion som INFO-fanen.
+    if (f.indexOf('sidetekst:') === 0 && typeof _infoRenderOverlay === 'function') {
+      _infoRenderOverlay(inp);
+      inp.addEventListener('input', () => _infoRenderOverlay(inp));
+    }
   });
   container.querySelectorAll('.afv-edit-save').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
@@ -2388,7 +2405,7 @@ function _wireTvAfvikling(container) {
   // ── Item: markér (enkeltklik) + åbn/luk rettelse (dobbeltklik) ──
   container.querySelectorAll('.afv-item').forEach(el => {
     el.addEventListener('click', e => {
-      if (e.target.closest('button, select, input, textarea, .afv-drag-handle')) return;
+      if (e.target.closest('button, select, input, textarea, label, .afv-item-edit, .afv-drag-handle')) return;
       const id = el.dataset.itemId;
       const pulje = el.dataset.pulje === '1';
       const mk = { grpId: el.dataset.grp || '', itemId: id, pulje, ref: el.dataset.ref };
@@ -2427,7 +2444,8 @@ function _wireTvAfvikling(container) {
       const key = el.dataset.itemId;
       const ed = _afvEdit.get(key);
       if (ed) {
-        if (_afvEditDirty(ed) || ed.mode !== ed.origMode) await _afvEditSave(key, container);
+        // Gem (hvis ændret) og luk. Fejler gem, bliver feltet åbent, så rettelsen ikke går tabt.
+        if ((_afvEditDirty(ed) || ed.mode !== ed.origMode) && !(await _afvEditSave(key, container))) return;
         _afvEdit.delete(key);
       } else if (!_afvEditOpen(el)) return;
       renderGrafikTV(container);
