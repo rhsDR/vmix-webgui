@@ -247,8 +247,9 @@ function renderCredits() {
   const speedBar = document.createElement('div');
   speedBar.className = 'credits-speed-bar';
   // TV-projekter: credits-grafikken (credits_band) varer PRÆCIS den samlede tid (fra IN, til slut-logoet er væk) →
-  // tiden SKRIVES i et felt (m:ss; _crWireTidBar). Kampdag: skyderen er scroll-
-  // hastighed som hidtil (uændret).
+  // tiden SKRIVES i et felt (m:ss; _crWireTidBar). Kun tidsfelt, GEM og PREVIEW: LIVE-mærket og linket til
+  // credits.html hører til Kampdags indbyggede credits og vises ikke i TV. Kampdag: skyderen er scroll-hastighed
+  // som hidtil (uændret, med LIVE og link).
   const _crIsTv = (typeof projektType !== 'undefined' && projektType === 'tv');
   const _crUrlBox = `
     <div style="display:flex;align-items:center;gap:6px;background:#0d0d0d;border:1px solid #2e2e2e;border-radius:6px;padding:5px 10px;max-width:320px;overflow:hidden;">
@@ -260,7 +261,6 @@ function renderCredits() {
     <input class="form-input credits-tid-input" id="creditsTid" value="${esc(_crTidDraft != null ? _crTidDraft : _crFmt(_crClampSek(creditsData.speed)))}" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="m:ss" title="Samlet tid fra IN, til slut-logoet er væk — fx 0:30, 1:05 eller 45 (sek). 0:10 til 10:00. Enter gemmer, Esc fortryder.">
     <button class="btn btn-save" id="saveSpeedBtn">GEM</button>
     <button class="btn btn-cancel" id="previewBtn" style="margin-left:auto;">▶ PREVIEW</button>
-    <span class="credits-live-badge" id="creditsTriggerBadge"><span class="credits-live-dot"></span>LIVE</span>${_crUrlBox}
     <div class="credits-tid-info" id="creditsTidInfo"></div>` : `
     <span class="credits-speed-label">Hastighed</span>
     <input type="range" class="speed-slider" id="speedSlider" min="10" max="30" step="1" value="${creditsData.speed}">
@@ -282,8 +282,8 @@ function renderCredits() {
         toast('Hastighed gemt ✓', 'ok');
       } catch { toast('Fejl ved gem', 'err'); }
     });
+    speedBar.querySelector('#creditsUrlCopy').addEventListener('click', () => copyText('https://vmix-control.vercel.app/credits.html?p=' + aktivProjektId));
   }
-  speedBar.querySelector('#creditsUrlCopy').addEventListener('click', () => copyText('https://vmix-control.vercel.app/credits.html?p=' + aktivProjektId));
   speedBar.querySelector('#previewBtn').addEventListener('click', async () => {
     const modal = document.getElementById('previewModal');
     const frame = document.getElementById('previewFrame');
