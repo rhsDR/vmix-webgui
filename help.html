@@ -28,6 +28,7 @@
   ul,ol { padding-left:24px; }
   li { margin:6px 0; }
   code { background:#000; border:1px solid var(--line); border-radius:4px; padding:2px 7px; font-size:14.5px; color:#93c5fd; font-family:Consolas,monospace; }
+  pre { background:#000; border:1px solid var(--line); border-radius:6px; padding:10px 14px; margin:10px 0; font-size:14.5px; color:#93c5fd; font-family:Consolas,monospace; white-space:pre-wrap; }
   .box { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 20px; margin:16px 0; }
   .tip { border-left:4px solid var(--blue); background:#10233f; }
   .warn { border-left:4px solid #e0a63a; background:#2a230f; }
@@ -217,10 +218,11 @@
   <p>Sluttekster med roller og navne. I <b>CREDITS</b>-fanen skriver du sektioner (fx "Vært", "Producer") med navne under hver.</p>
   <ul>
     <li>Den gule overskrift-boks hugger sin egen tekst; navnene står under.</li>
-    <li>Du kan styre den <b>samlede varighed</b> (ca. 5–60 sek, i 1-sek-trin) med skyderen.</li>
+    <li>Credits skrives i <b>tre kolonner</b>. Sektionerne tages i rækkefølge (nummer for nummer, venstre kolonne før højre), og hver kolonne tager den næste, så snart den selv er færdig. Alle tre skriver til det sidste og slettes samtidig.</li>
+    <li><b>Samlet tid:</b> skriv tiden i feltet — fx <b>0:30</b> eller <b>45</b> (sek) — og tryk <b>GEM</b> (eller Enter). Rullet varer <b>præcis</b> den tid fra IN, til slut-logoet er væk (0:10–10:00). Linjen under viser, hvad normalt tempo kræver; er tiden kortere, skrives navnene hurtigere (orange advarsel). <kbd>Esc</kbd> fortryder det skrevne.</li>
     <li><b>Klik</b> på et kort markerer det. <b>Dobbeltklik</b> åbner det, så du kan rette titel og navne — dobbeltklik igen lukker og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>GEM</b> gemmer og lader kortet stå åbent; <b>RYD</b> tømmer felterne; <b>🗑</b> sletter kortet. Et nyt kort, du lukker uden at skrive noget i, forsvinder igen. Kortene flyttes ved at trække dem — dog ikke, mens et kort er åbent for rettelse.</li>
   </ul>
-  <p>Sæt den i gang i <b>AFVIKLING</b>. Du kan trykke <b>credit på igen</b> for at rulle forfra — uden at tage den af (<span class="btn out">&lt; OUT</span>) først.</p>
+  <p>Sæt den i gang i <b>AFVIKLING</b>. Credit-rækken viser den samlede tid, og mens credits kører, <b>tæller den ned</b> til 0:00 (orange de sidste 10 sek) — så du kan time afslutningen. Nedtællingen ses i alle paneler, også når credits er sat i gang fra en makro eller Companion, og den kan også vises på en <a href="#companion">Companion-knap</a>. Du kan trykke <b>credit på igen</b> for at rulle forfra — uden at tage den af (<span class="btn out">&lt; OUT</span>) først.</p>
 </section>
 
 <section id="afvikling">
@@ -388,6 +390,13 @@
     <li><b>Makro:</b> link med <code>&amp;macro=…</code>. Har makroen et sub/info-trin der skal vælge plads, sæt også <code>&amp;slot=</code>-nummeret.</li>
     <li>Companion viser også feedback (fx den aktive sub) — det kan være op til ~5 sek forsinket, hvilket er normalt.</li>
   </ul>
+
+  <h3>Nedtælling for credits på en knap</h3>
+  <p>Mens credits kører, har projektets data (<code>/api/vmix/…</code>) klokkeslættet for, hvornår de er slut: <code>credits_slut_hms</code> (og <code>credits_slut</code> i millisekunder). Sæt knappens tekst til et <b>udtryk</b> (Companion 5), fx:</p>
+  <pre>slut = jsonpath($(custom:vmix_Proj_2_DATA), '$[0].credits_slut_hms')
+rest = slut ? timeDiff($(internal:time_hms), slut) : 0
+rest > 0 ? 'CREDITS\n' + secondsToTimestamp(rest, 'mm:ss') : 'CREDITS'</pre>
+  <p class="muted">Skift <code>vmix_Proj_2_DATA</code> ud med den variabel, der henter dit projekts data. Knappen viser nedtællingen få sekunder efter IN (dataene er op til ~5 sek gamle) og regner derefter selv ned mod sluttidspunktet — så maskinernes ure skal gå rigtigt.</p>
 
   <h3>Kortere links med Base URL</h3>
   <p>I Companion → <b>Connections</b> → din <b>Generic HTTP</b>-forbindelse kan du sætte <b>Base URL</b> til <code>https://vmix-control.vercel.app</code> (uden <code>/</code> til sidst). Så skriver du i hver knaps <b>URI</b>-felt kun resten, fra <code>/api/trigger/…</code>. Et link der starter med <code>http</code> ignorerer Base URL.</p>

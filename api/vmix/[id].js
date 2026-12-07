@@ -30,6 +30,26 @@ function asciiJson(obj) {
   return out;
 }
 
+// Credits-nedtælling (KUN TV): unix-ms for hvornår et kørende credits-rul er slut (slut-logoet er væk), ellers 0.
+// settings.credits_start = {t: unix-ms ved IN, key: credit-grafikkens trigger} skrives af panelet/trigger-API'et;
+// rullet varer PRÆCIS credits_sek (10-600 s) fra IN. 0, hvis triggeren ikke er 'in' (OUT / intet rul).
+function creditsSlut(settingsRaw, sek) {
+  const row = (settingsRaw || []).find(r => r.key === 'credits_start');
+  let cs = null;
+  try { cs = row && row.value ? JSON.parse(row.value) : null; } catch { cs = null; }
+  if (!cs || !cs.key || !(Number(cs.t) > 0)) return 0;
+  const trig = (settingsRaw || []).find(r => r.key === cs.key);
+  if (!trig || trig.value !== 'in') return 0;
+  const T = Math.min(600, Math.max(10, Number(sek) || 30));
+  return Math.round(Number(cs.t) + T * 1000);
+}
+// Samme tidspunkt som "HH:MM:SS" i dansk tid (24 t), afrundet til hele sekunder — til Companion:
+// timeDiff($(internal:time_hms), credits_slut_hms) = sekunder tilbage.
+function hmsCph(ms) {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Copenhagen', hour: '2-digit', minute: '2-digit',
+    second: '2-digit', hourCycle: 'h23' }).format(new Date(Math.round(ms / 1000) * 1000));
+}
+
 export default async function handler(req, res) {
   const { id } = req.query;
   if (!id) return res.status(400).json({ error: 'projekt id mangler' });
@@ -165,6 +185,11 @@ export default async function handler(req, res) {
     // Samlet varighed (sek) fra credits_speed — TV-credits-grafik bruger den som mål for start→slut-tiden.
     const _crSpdRow = settingsRaw.find(r => r.key === 'credits_speed');
     json.credits_sek = _crSpdRow ? (parseFloat(_crSpdRow.value) || 30) : 30;
+    // KUN TV: hvornår et kørende credits-rul er slut (fx en Companion-knap, der tæller ned). Kampdag: uændret svar.
+    if (projekt.type === 'tv') {
+      json.credits_slut = creditsSlut(settingsRaw, json.credits_sek);
+      json.credits_slut_hms = json.credits_slut ? hmsCph(json.credits_slut) : '';
+    }
     const _infoRow = settingsRaw.find(r => r.key === 'info_bokse');
     let _infoArr = [];
     try { _infoArr = _infoRow && _infoRow.value ? JSON.parse(_infoRow.value) : []; } catch {}

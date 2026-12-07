@@ -16,6 +16,210 @@ async function _crLoadCustomPreview(url, frame) {
   frame.srcdoc = doc.includes('__PROJEKT_ID') ? doc : inject + html;
 }
 
+/* ── CREDITS-PLAN ── FÆLLES for SuperShowets credits_band.html og vmix-webgui js/app-credits.js: ret BEGGE steder
+   (en test tjekker, at de er ens).
+   Plan for et credits-rul i tre kolonner (tider i ms fra tekst-fasens start):
+   · rækkefølge efter orden, og ved samme nummer Venstre før Højre;
+   · løbende fordeling: næste kreditering går til den kolonne, der bliver ledig først (beregnet ved normalt tempo,
+     så fordelingen er den samme uanset tid). Én kreditering står i midten, to i venstre og højre;
+   · PRÆCIS tid: for lidt tid → skrivning, sletning og pauser skaleres ned i samme forhold; tid til overs →
+     længere pauser. Pausen beregnes pr. kolonne, så alle tre holder deres sidste kreditering til samme øjeblik
+     og slettes samtidig (ingen kolonne står tom). */
+var CR_TYPE_MS = 75, CR_ERASE_MS = 19, CR_HOLD_MS = 1000, CR_STAGGER_MS = 120;
+var CR_INTRO_MS = 600, CR_OUTRO_MS = 1100, CR_LOGO_MS = 4000;
+function _crTexts(c) {
+  return {
+    role: String((c && c.titel) || '').toUpperCase(),
+    names: String((c && c.navne) || '').split(/\n/).map(function (s) { return s.trim(); }).filter(Boolean).join('\n').toUpperCase()
+  };
+}
+function _crPlan(credits, availMs) {
+  var list = (credits || []).map(function (c, i) { return { c: c || {}, i: i }; }).sort(function (a, b) {
+    return ((Number(a.c.orden) || 0) - (Number(b.c.orden) || 0))
+      || ((a.c.side === 'H' ? 1 : 0) - (b.c.side === 'H' ? 1 : 0)) || (a.i - b.i);
+  }).map(function (x) { return _crTexts(x.c); });
+  var cols = [[], [], []], free = [0, CR_STAGGER_MS, 2 * CR_STAGGER_MS], last = [null, null, null];
+  list.forEach(function (t, n) {
+    var ci = 0;
+    if (list.length === 1) ci = 1;
+    else if (list.length === 2) ci = n ? 2 : 0;
+    else for (var k = 1; k < 3; k++) if (free[k] < free[ci]) ci = k;
+    var it = { role: t.role, names: t.names,
+               erase: last[ci] ? (last[ci].names.length + last[ci].role.length + 1) * CR_ERASE_MS : 0,
+               roleMs: t.role.length * CR_TYPE_MS, namesMs: t.names.length * CR_TYPE_MS };
+    cols[ci].push(it);
+    free[ci] += it.erase + it.roleMs + it.namesMs + CR_HOLD_MS;
+    last[ci] = t;
+  });
+  var fin = last.map(function (t) { return t ? (t.names.length + t.role.length + 1) * CR_ERASE_MS : 0; });
+  var finMax = Math.max(fin[0], fin[1], fin[2]), normal = 0;
+  for (var j = 0; j < 3; j++) if (cols[j].length) normal = Math.max(normal, free[j] + finMax);
+  var avail = Math.max(0, Number(availMs) || 0);
+  var c = normal > 0 ? Math.min(1, avail / normal) : 1;
+  var holdEnd = avail - finMax * c;
+  var out = cols.map(function (items, ci) {
+    if (!items.length) return null;
+    var at = ci * CR_STAGGER_MS * c, work = 0;
+    items.forEach(function (it) { work += it.erase + it.roleMs + it.namesMs; });
+    var hold = Math.max(0, (holdEnd - at - work * c) / items.length), steps = [];
+    items.forEach(function (it) {
+      var st = { eraseAt: at, eraseMs: it.erase * c, typeAt: at + it.erase * c,
+                 roleMs: it.roleMs * c, namesMs: it.namesMs * c, role: it.role, names: it.names };
+      at = st.typeAt + st.roleMs + st.namesMs + hold;
+      st.holdUntil = at;
+      steps.push(st);
+    });
+    return { steps: steps, hold: hold, finalEraseAt: holdEnd, finalEraseMs: fin[ci] * c };
+  });
+  return { cols: out, scale: c, normalMs: normal, endMs: avail, count: list.length };
+}
+/* ── /CREDITS-PLAN ── */
+
+// ── Samlet tid + nedtælling (KUN TV) ──────────────────────────
+// TV-credits-grafikken (credits_band) varer PRÆCIS den samlede tid fra IN, til slut-logoet er væk (credits_speed i
+// sekunder, 0:10-10:00). Tiden skrives i et felt (m:ss); infolinjen viser, om navnene skal skrives hurtigere end
+// normalt (samme plan som grafikken, _crPlan ovenfor). Mens rullet kører, tæller afviklingen ned mod slut — fra
+// starttiden i settings.credits_start (skrives ved IN af panel, makro og Companion).
+const CR_FETCH_MS = 300;   // skøn: grafikkens hentning af credits ved IN (går fra tiden til tekst)
+let _crTidDraft = null;    // skrevet, men ugemt tid (overlever en gentegning af fanen)
+let _crTick = null;        // nedtællings-ticker (kører kun, mens en credit er live)
+let _crLocalMarkAt = 0;    // hvornår DETTE panel sidst satte credits IN (dets starttid vinder over en ældre DB-læsning)
+
+// "30" = 30 sek · "0:30" / "0.30" / "0,30" = 0 min 30 sek · "1:05" = 65 sek. Gyldigt: 0:10-10:00. Ellers null.
+function _crParseTid(str) {
+  const s = String(str == null ? '' : str).trim();
+  let sek;
+  if (/^\d{1,3}$/.test(s)) sek = parseInt(s, 10);
+  else {
+    const m = s.match(/^(\d{1,2})[:.,](\d{1,2})$/);
+    if (!m || parseInt(m[2], 10) > 59) return null;
+    sek = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  }
+  return (sek >= 10 && sek <= 600) ? sek : null;
+}
+function _crFmt(sek) {
+  const s = Math.max(0, Math.round(Number(sek) || 0));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function _crParseStart(v) {
+  try {
+    const o = v ? JSON.parse(v) : null;
+    return (o && o.key && Number(o.t) > 0) ? { t: Number(o.t), key: String(o.key) } : null;
+  } catch { return null; }
+}
+function _crTotalMs() { return Math.min(600, Math.max(10, Number(creditsData.speed) || 30)) * 1000; }
+
+// Skøn til CREDITS-fanen: kan navnene skrives i normalt tempo på tiden? (Nye, ugemte kort tæller ikke med.)
+function _crEstimate(sek) {
+  const total = Math.min(600, Math.max(10, Number(sek) || 30)) * 1000;
+  const fixed = CR_INTRO_MS + CR_OUTRO_MS + CR_LOGO_MS + CR_FETCH_MS;
+  const p = _crPlan((creditsData.items || []).filter(it => !it.isNew), total - fixed);
+  return { scale: p.scale, normalTotalMs: p.normalMs + fixed, count: p.count };
+}
+function _crInfoHTML(sek) {
+  let html = `Varer præcis <b>${_crFmt(sek)}</b> fra IN, til slut-logoet er væk`;
+  const est = _crEstimate(sek);
+  if (!est.count) return html;
+  html += ` · Normalt tempo: ca. ${_crFmt(est.normalTotalMs / 1000)}`;
+  if (est.scale < 0.995) {
+    const x = (1 / est.scale).toFixed(1).replace('.', ',');
+    html += ` — <span class="credits-tid-warn">navnene skrives ${x}× hurtigere${est.scale < 0.5 ? ' (svært at læse)' : ''}</span>`;
+  }
+  return html;
+}
+
+// TV: tidsfeltet i CREDITS-fanen. Skriv → infolinjen følger med (ugyldig tid = rød kant); Enter/GEM gemmer; Esc
+// fortryder. Fejler gem, står det skrevne der stadig (og den gamle tid gælder).
+function _crWireTidBar(bar) {
+  const inp = bar.querySelector('#creditsTid');
+  const info = bar.querySelector('#creditsTidInfo');
+  const refresh = () => {
+    const v = _crParseTid(inp.value);
+    inp.classList.toggle('invalid', v == null);
+    info.innerHTML = _crInfoHTML(v != null ? v : creditsData.speed);
+  };
+  const save = async () => {
+    const sek = _crParseTid(inp.value);
+    if (sek == null) { refresh(); toast('Skriv en tid mellem 0:10 og 10:00 — fx 0:30 eller 45', 'err'); return; }
+    const prev = creditsData.speed;
+    creditsData.speed = sek;
+    try {
+      await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'credits_speed', value: String(sek) });
+      _crTidDraft = null;
+      inp.value = _crFmt(sek);
+      toast('Samlet tid gemt ✓ (' + _crFmt(sek) + ')', 'ok');
+    } catch { creditsData.speed = prev; toast('Fejl ved gem', 'err'); }
+    refresh();
+    _crUpdateTimers();
+  };
+  inp.addEventListener('input', () => { _crTidDraft = inp.value; refresh(); });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); save(); }
+    else if (e.key === 'Escape') { _crTidDraft = null; inp.value = _crFmt(creditsData.speed); refresh(); }
+  });
+  bar.querySelector('#saveSpeedBtn').addEventListener('click', save);
+  refresh();
+}
+
+// Er key en credit-grafiks trigger (kategori 'credit' — findes kun i TV)?
+function _crIsCreditTrig(key) {
+  return (typeof customGrafik !== 'undefined' ? customGrafik : []).some(g => g.trigger_key === key && g.kategori === 'credit');
+}
+// Credits sat IN fra dette panel (afvikling, tastatur, makro): starttiden gemmes lokalt med det samme og deles via
+// settings.credits_start (andre paneler + /api/vmix → Companion). Kun TV.
+function _crMarkStart(trig) {
+  if (typeof projektType === 'undefined' || projektType !== 'tv' || !trig) return;
+  creditsStart = { t: Date.now(), key: trig };
+  _crLocalMarkAt = Date.now();
+  sbUpsert('settings', { projekt_id: aktivProjektId, key: 'credits_start', value: JSON.stringify(creditsStart) }).catch(() => {});
+  _crTickStart();
+}
+// Starttid læst fra databasen (indlæsning/genindlæsning): et netop sat IN fra dette panel vinder (dets gem kan
+// stadig være undervejs).
+function _crSetStartFromDb(v) {
+  if (Date.now() - _crLocalMarkAt < 3000) return;
+  creditsStart = _crParseStart(v);
+}
+// Resttid (ms) for credit-triggeren trig — null, hvis den ikke kører (ikke live, eller ingen starttid for den).
+function _crRemainingMs(trig) {
+  if (!creditsStart || creditsStart.key !== trig) return null;
+  if ((grafiktState[trig] || 'out') === 'out') return null;
+  return creditsStart.t + _crTotalMs() - Date.now();
+}
+// Kører rullet stadig efter tiden? (Panelet genindlæst midt i rullet → credits vises stadig som live.)
+function _crStillRolling(trig) {
+  return !!(creditsStart && creditsStart.key === trig && Date.now() < creditsStart.t + _crTotalMs());
+}
+// Tids-feltet i afviklingens credit-række (udfyldes af _crUpdateTimers lige efter tegning).
+function _crTimerHTML(trig) {
+  return `<span class="afv-cr-tid" data-cr-trig="${esc(trig)}">${_crFmt(_crTotalMs() / 1000)}</span>`;
+}
+// Opdatér afviklingens tids-felter: samlet tid — eller resttiden, mens rullet kører (orange de sidste 10 sek).
+// Returnerer true, hvis en credit kører (så tickeren skal fortsætte).
+function _crUpdateTimers() {
+  let anyLive = false;
+  document.querySelectorAll('.afv-cr-tid[data-cr-trig]').forEach(el => {
+    const trig = el.dataset.crTrig;
+    const rem = _crRemainingMs(trig);
+    const live = rem != null;
+    el.classList.toggle('live', live);
+    el.classList.toggle('slut', live && rem <= 10000);
+    el.textContent = _crFmt(Math.ceil((live ? Math.max(0, rem) : _crTotalMs()) / 1000));
+    if (!live) return;
+    anyLive = true;
+    // Intet "færdig" fra overlayet 3 sek efter 0:00 (fx uden vMix): vis credits som af, som grafik_done ville.
+    if (rem < -3000) {
+      grafiktState[trig] = 'out';
+      if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
+    }
+  });
+  return anyLive;
+}
+function _crTickStart() {
+  if (!_crUpdateTimers() || _crTick) return;
+  _crTick = setInterval(() => { if (!_crUpdateTimers()) { clearInterval(_crTick); _crTick = null; } }, 250);
+}
+
 function updateCreditsSendBtn() {
   const badge = document.getElementById('creditsTriggerBadge');
   if (!badge) return;
@@ -31,6 +235,7 @@ function initCreditsFromData(data) {
   creditsData.items = (data.items || []).map(d => ({
     ...d, editMode: false, isNew: false, buf: { titel: d.titel, navne: d.navne }
   }));
+  if (data.start !== undefined) _crSetStartFromDb(data.start);   // TV: kørende credits-rul (nedtælling)
 }
 
 // Returnerer true, når listen blev hentet (false ved fx netfejl — så vises den lokale liste uændret).
@@ -45,6 +250,7 @@ async function refreshCredits() {
     const speedRow   = settingsRaw.find(r => r.key === 'credits_speed');
     const triggerRow = settingsRaw.find(r => r.key === 'credits_trigger');
     const lagRow     = settingsRaw.find(r => r.key === 'overlay_lag_order');
+    const startRow   = settingsRaw.find(r => r.key === 'credits_start');   // TV: kørende credits-rul (nedtælling)
     creditsTriggerActive = triggerRow ? triggerRow.value === 'in' : false;
     if (lagRow && lagRow.value) {
       overlayLagOrder = lagRow.value.split(',').map(s => s.trim()).filter(Boolean);
@@ -53,7 +259,8 @@ async function refreshCredits() {
     }
     const data = {
       items: creditsRaw.map(r => ({ row: r.id, side: r.side, orden: r.orden, titel: r.titel || '', navne: r.navne || '' })),
-      speed: speedRow ? parseFloat(speedRow.value) : 30
+      speed: speedRow ? parseFloat(speedRow.value) : 30,
+      start: startRow ? (startRow.value || '') : ''
     };
     // Bevar åbne rettelser: egne gem og andres ændringer (realtime → refreshCredits) må ikke lukke et kort,
     // man er i gang med at rette (før forsvandt rettelsen — og et nyt, ikke-gemt kort).
@@ -75,6 +282,7 @@ async function refreshCredits() {
     ok = true;
   } catch { /* stille */ }
   renderCredits();
+  _crUpdateTimers();   // afviklingens credit-tid følger med (ny samlet tid / starttid)
   return ok;
 }
 let _crReopen = null;   // {row} / {side,orden,titel,navne}: kort der skal genåbnes efter GEM (saveCreditItem)
@@ -84,44 +292,50 @@ function renderCredits() {
   if (!container) return;
   // Husk feltet man skriver i (og markøren): en gentegning (realtime fra andre, eget GEM) må ikke smide den ud.
   const _ae = document.activeElement;
-  const _foc = (_ae && /^cr[tn]-/.test(_ae.id || '') && container.contains(_ae))
+  const _foc = (_ae && /^(cr[tn]-|creditsTid$)/.test(_ae.id || '') && container.contains(_ae))
     ? { id: _ae.id, s: _ae.selectionStart, e: _ae.selectionEnd } : null;
   container.innerHTML = '';
 
   // Speed bar
   const speedBar = document.createElement('div');
   speedBar.className = 'credits-speed-bar';
-  // TV-projekter: credits-grafikken (credits_band) er en 3-kol typewriter → slideren styrer her den
-  // SAMLEDE varighed (start→slut, ca.). Kampdag: slideren er scroll-hastighed som hidtil.
+  // TV-projekter: credits-grafikken (credits_band) varer PRÆCIS den samlede tid (fra IN, til slut-logoet er væk) →
+  // tiden SKRIVES i et felt (m:ss) med en infolinje om tempoet (_crWireTidBar). Kampdag: skyderen er scroll-
+  // hastighed som hidtil (uændret).
   const _crIsTv = (typeof projektType !== 'undefined' && projektType === 'tv');
-  const _crLabel = _crIsTv ? 'Samlet tid' : 'Hastighed';
-  const _crMin = _crIsTv ? 5 : 10;
-  const _crMax = _crIsTv ? 60 : 30;
-  const _crStep = 1; // 1-sekunds-interval (både TV "samlet tid" og kampdag-hastighed)
-  const _crSuffix = _crIsTv ? ' sek (ca.)' : ' sek';
-  speedBar.innerHTML = `
-    <span class="credits-speed-label">${_crLabel}</span>
-    <input type="range" class="speed-slider" id="speedSlider" min="${_crMin}" max="${_crMax}" step="${_crStep}" value="${creditsData.speed}">
-    <span class="credits-speed-val" id="speedVal">${creditsData.speed}${_crSuffix}</span>
-    <button class="btn btn-save" id="saveSpeedBtn">GEM</button>
-    <button class="btn btn-cancel" id="previewBtn" style="margin-left:auto;">▶ PREVIEW</button>
-    <span class="credits-live-badge" id="creditsTriggerBadge"><span class="credits-live-dot"></span>LIVE</span>
+  const _crUrlBox = `
     <div style="display:flex;align-items:center;gap:6px;background:#0d0d0d;border:1px solid #2e2e2e;border-radius:6px;padding:5px 10px;max-width:320px;overflow:hidden;">
       <span style="font-size:12px;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">https://vmix-control.vercel.app/credits.html?p=${aktivProjektId}</span>
       <button class="copy-btn icon-btn" id="creditsUrlCopy" title="Kopiér link">⎘</button>
     </div>`;
+  speedBar.innerHTML = _crIsTv ? `
+    <span class="credits-speed-label">Samlet tid</span>
+    <input class="form-input credits-tid-input" id="creditsTid" value="${esc(_crTidDraft != null ? _crTidDraft : _crFmt(creditsData.speed))}" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="m:ss" title="Samlet tid fra IN, til slut-logoet er væk — fx 0:30 eller 45 (sek). 0:10 til 10:00. Enter gemmer, Esc fortryder.">
+    <button class="btn btn-save" id="saveSpeedBtn">GEM</button>
+    <button class="btn btn-cancel" id="previewBtn" style="margin-left:auto;">▶ PREVIEW</button>
+    <span class="credits-live-badge" id="creditsTriggerBadge"><span class="credits-live-dot"></span>LIVE</span>${_crUrlBox}
+    <div class="credits-tid-info" id="creditsTidInfo"></div>` : `
+    <span class="credits-speed-label">Hastighed</span>
+    <input type="range" class="speed-slider" id="speedSlider" min="10" max="30" step="1" value="${creditsData.speed}">
+    <span class="credits-speed-val" id="speedVal">${creditsData.speed} sek</span>
+    <button class="btn btn-save" id="saveSpeedBtn">GEM</button>
+    <button class="btn btn-cancel" id="previewBtn" style="margin-left:auto;">▶ PREVIEW</button>
+    <span class="credits-live-badge" id="creditsTriggerBadge"><span class="credits-live-dot"></span>LIVE</span>${_crUrlBox}`;
   container.appendChild(speedBar);
   updateCreditsSendBtn();
-  speedBar.querySelector('#speedSlider').addEventListener('input', e => {
-    creditsData.speed = parseInt(e.target.value);
-    document.getElementById('speedVal').textContent = creditsData.speed + _crSuffix;
-  });
-  speedBar.querySelector('#saveSpeedBtn').addEventListener('click', async () => {
-    try {
-      await sbPatch('settings?projekt_id=eq.' + aktivProjektId + '&key=eq.credits_speed', { value: creditsData.speed.toString() });
-      toast((_crIsTv ? 'Samlet tid gemt ✓' : 'Hastighed gemt ✓'), 'ok');
-    } catch { toast('Fejl ved gem', 'err'); }
-  });
+  if (_crIsTv) _crWireTidBar(speedBar);
+  else {
+    speedBar.querySelector('#speedSlider').addEventListener('input', e => {
+      creditsData.speed = parseInt(e.target.value);
+      document.getElementById('speedVal').textContent = creditsData.speed + ' sek';
+    });
+    speedBar.querySelector('#saveSpeedBtn').addEventListener('click', async () => {
+      try {
+        await sbPatch('settings?projekt_id=eq.' + aktivProjektId + '&key=eq.credits_speed', { value: creditsData.speed.toString() });
+        toast('Hastighed gemt ✓', 'ok');
+      } catch { toast('Fejl ved gem', 'err'); }
+    });
+  }
   speedBar.querySelector('#creditsUrlCopy').addEventListener('click', () => copyText('https://vmix-control.vercel.app/credits.html?p=' + aktivProjektId));
   speedBar.querySelector('#previewBtn').addEventListener('click', async () => {
     const modal = document.getElementById('previewModal');

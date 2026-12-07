@@ -307,6 +307,8 @@ async function _fireOneHandling(h, slotOverride) {
     grafiktState[h.key] = h.value;
     return;
   }
+  // Credits IN i en makro (KUN TV — credit-grafik findes kun dér): starttid til nedtællingen.
+  if (h.value === 'in' && typeof _crIsCreditTrig === 'function' && _crIsCreditTrig(h.key)) _crMarkStart(h.key);
   await sbUpsert('settings', { projekt_id: aktivProjektId, key: h.key, value: h.value });
   grafiktState[h.key] = h.value;
 }
@@ -361,9 +363,13 @@ async function refreshGrafiktState() {
   const _selfEnd = new Set((customGrafik || []).filter(g => g.kategori === 'credit' || (g.auto_hide_seconds || 0) > 0).map(g => g.trigger_key));
   const kommKeys = KOMM_BOKSE.map(k => k.triggerKey);
   const infoKeys = (infoBokse || []).map(b => 'info_' + b.id);
-  const keys = [...OVERLAY_GRAPHICS.map(g => g.triggerKey).filter(Boolean), ...customKeys, ...kommKeys, ...infoKeys, 'lt_slot', 'score_breaking_trigger', 'overlay_lag_order', 'ticker_lag_order', 'lineup_slots', 'grafik_overlay_map', 'info_live'].join(',');
+  // KUN TV: credits-starttiden (nedtælling) — og et credits-rul, der stadig kører efter tiden, vises som live
+  // (panelet genindlæst midt i rullet), selv om det ikke er sat IN fra denne session.
+  const _crTv = typeof projektType !== 'undefined' && projektType === 'tv' && typeof _crStillRolling === 'function';
+  const keys = [...OVERLAY_GRAPHICS.map(g => g.triggerKey).filter(Boolean), ...customKeys, ...kommKeys, ...infoKeys, 'lt_slot', 'score_breaking_trigger', 'overlay_lag_order', 'ticker_lag_order', 'lineup_slots', 'grafik_overlay_map', 'info_live', ...(_crTv ? ['credits_start'] : [])].join(',');
   try {
     const rows = await sbGet('settings?select=key,value&key=in.(' + keys + ')&projekt_id=eq.' + aktivProjektId);
+    if (_crTv) { const _csr = rows.find(r => r.key === 'credits_start'); if (_csr) _crSetStartFromDb(_csr.value); }
     rows.forEach(r => {
       if (r.key === 'ticker_lag_order') {
         tickerLagOrder = r.value ? r.value.split(',').map(s => s.trim()).filter(Boolean) : [...DEFAULT_TICKER_SUB_ORDER];
@@ -377,7 +383,9 @@ async function refreshGrafiktState() {
       } else if (r.key === 'info_live') {
         // Delt info-afviklings-state: afspejl hvilken boks.side der kører, så panel-step viser rigtigt trin.
         grafiktState['_info_slot'] = r.value || '';
-      } else if (r.value === 'in' && _selfEnd.has(r.key) && grafiktState[r.key] !== 'in') {
+      } else if (r.key === 'credits_start') {
+        // (TV-nedtælling — læst ovenfor)
+      } else if (r.value === 'in' && _selfEnd.has(r.key) && grafiktState[r.key] !== 'in' && !(_crTv && _crStillRolling(r.key))) {
         grafiktState[r.key] = 'out';
       } else {
         grafiktState[r.key] = r.value;
@@ -1626,6 +1634,7 @@ function renderGrafikTV(container) {
   });
 
   _wireTvAfvikling(container);
+  if (typeof _crTickStart === 'function') _crTickStart();   // credit-tid/nedtælling straks (og ticker, hvis den kører)
   if (_afvFoc) {
     const _el = [...container.querySelectorAll('.afv-item')].find(x => x.dataset.itemId === _afvFoc.id);
     const _inp = _el && [..._el.querySelectorAll('[data-afv-field]')].find(x => x.dataset.afvField === _afvFoc.f);
@@ -1776,6 +1785,8 @@ function _tvAfviklingHTML() {
                   : p.type === 'info' ? ((p.indhold || '').slice(0, 15) + ((p.indhold || '').length > 15 ? '…' : ''))
                   : _afvTypeLabel(p.type);
     const _pagesTxt = pages > 1 ? ` · ${pages} sider` : '';
+    // Credit: samlet tid — og nedtælling, mens rullet kører (opdateres af _crUpdateTimers, app-credits.js).
+    const _crTid = (p.type === 'credit' && typeof _crTimerHTML === 'function') ? ' · ' + _crTimerHTML(p.trig) : '';
     // PRW-knappen viser NÆSTE trin i PREVIEW: PRW IN → (PRW 2/3 → …) → PRW OUT.
     const prvOn = _afvPrvKey === key;
     const _fix = _afvBtnFix;
@@ -1836,7 +1847,7 @@ function _tvAfviklingHTML() {
       <span class="afv-drag-handle">⠿</span>
       <div class="grafik-block-info">
         <span class="grafik-block-name">${esc(p.label)}</span>
-        ${(_subTxt || _pagesTxt) ? `<span class="grafik-block-sub afv-item-sub">${esc(_subTxt)}${_pagesTxt}</span>` : ''}
+        ${(_subTxt || _pagesTxt) ? `<span class="grafik-block-sub afv-item-sub">${esc(_subTxt)}${_pagesTxt}${_crTid}</span>` : ''}
       </div>
       <div class="afv-item-main">
         <button class="grafik-btn-prw afv-item-prw-step${prvOn ? ' active' : ''}" style="margin-right:8px;" title="Preview: ét tryk = næste trin (PRW IN → … → PRW OUT)">${_afvPrwBtnHTML(key, pages)}</button>
@@ -2457,6 +2468,8 @@ async function _fireRaw(p, out) {
       await sbUpsert('settings', { projekt_id: aktivProjektId, key: trig, value: out ? 'out' : 'in', slot: (!out && slot) ? slot : undefined });
     } else {
       grafiktState[trig] = out ? 'out' : 'in';
+      // Credits IN: starttid til nedtællingen (afvikling + Companion) — rullet varer præcis den samlede tid.
+      if (!out && p.type === 'credit' && typeof _crMarkStart === 'function') _crMarkStart(trig);
       await sbUpsert('settings', { projekt_id: aktivProjektId, key: trig, value: out ? 'out' : 'in' });
     }
   } catch { toast('Fejl ved afvikling', 'err'); }

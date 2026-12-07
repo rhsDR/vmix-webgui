@@ -228,6 +228,13 @@ sbClient.channel('db-changes')
             try { const v = JSON.parse(p.new.value || '[]'); if (Array.isArray(v)) { afviklingPulje = v.filter(it => it && it.ref).map(it => ({ id: it.id || crypto.randomUUID(), ref: it.ref, mode: it.mode || '' })); if (typeof _afvNeedMigrate !== 'undefined') _afvNeedMigrate = false; } } catch {}
             if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
           }
+        } else if (p.new.key === 'credits_start') {
+          // Credits-nedtælling (KUN TV): et nyt rul er sat IN (her, i et andet panel, i en makro eller fra Companion)
+          // → alle paneler tæller ned mod samme slut. Kampdag skriver den aldrig.
+          if (typeof projektType !== 'undefined' && projektType === 'tv' && typeof _crParseStart === 'function') {
+            creditsStart = _crParseStart(p.new.value);
+            _crTickStart();
+          }
         } else if (p.new.key === 'info_bokse') {
           // INFO synker på tværs af stationer: parse direkte fra event-payload (ingen DB-genhentning).
           // Spring over hvis den lokale operatør er midt i at redigere en info-boks (undgå at rive input væk).

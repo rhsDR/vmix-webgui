@@ -38,6 +38,10 @@ let vmixCalls = Array.from({ length: 8  }, makeVmixCall);
 let creditsData = { items: [], speed: 30 };
 let creditNewCounter = 0;
 let creditsTriggerActive = false;
+// KUN TV: starttid for et kørende credits-rul — settings.credits_start {t: unix-ms, key: credit-grafikkens trigger}.
+// Skrives ved IN (panel, makro, Companion) og deles via realtime, så alle paneler (og Companion via /api/vmix
+// credits_slut) tæller ned mod samme slut. Kampdag skriver den aldrig.
+let creditsStart = null;
 const OVERLAY_GRAPHICS = [
   { id: 'lower-third', label: 'SUB',              file: 'lower-third.html',    triggerKey: 'lt_trigger',         type: 'lt',      color: '#4a9eff' },
   { id: 'ticker',      label: 'Ticker',           file: 'Graphics/Ticker/Ticker_gsap.html', triggerKey: 'ticker_ovl_trigger', type: 'ticker',  color: '#aa66ff' },

@@ -1363,6 +1363,16 @@
       background: var(--red);
       animation: pulse-credits 1.4s ease-in-out infinite;
     }
+    /* TV: samlet tid skrives i et felt (erstatter skyderen) + infolinje under (præcis tid, tempo/advarsel) */
+    .credits-speed-bar .credits-tid-input {
+      width: 96px; flex: 0 0 auto; padding: 6px 8px;
+      font-size: 17px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums;
+    }
+    .credits-speed-bar .credits-tid-input.invalid,
+    .credits-speed-bar .credits-tid-input.invalid:focus { border-color: var(--red); }
+    .credits-tid-info { flex-basis: 100%; font-size: 15px; line-height: 1.5; color: #bbb; }
+    .credits-tid-info b { color: #fff; }
+    .credits-tid-warn { color: var(--orange); font-weight: 700; }
     .credits-cols {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -1564,6 +1574,10 @@
     }
     .afv-item .grafik-block-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
     .afv-item-sub { color: #9a9a9a; font-size: 14px; }   /* type · plads — tydeligere end før (#777) */
+    /* Credits (TV): samlet tid på rækken → nedtælling, mens rullet kører (stor og hvid; orange de sidste 10 sek) */
+    .afv-cr-tid { font-variant-numeric: tabular-nums; }
+    .afv-cr-tid.live { font-size: 18px; font-weight: 700; color: #fff; }
+    .afv-cr-tid.live.slut { color: var(--orange); }
     .afv-item-main { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
     /* Rettefelt (dobbeltklik): fuld bredde under navnelinjen; IN/OUT/PRW bliver på deres plads ovenover. */
     .afv-item.editing { flex-wrap: wrap; }

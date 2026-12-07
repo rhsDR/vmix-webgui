@@ -123,7 +123,18 @@ async function infoStep(pid, key, slotOverride, projType) {
   return { ok: true, key, value: val, slot: slot || undefined, box, total };
 }
 
-async function runStep(pid, h, slotOverride, projType) {
+// Ét makro-trin. creditKeys (KUN TV): projektets credit-grafikkers triggere — et credits-IN skriver også starttiden
+// til nedtællingen (settings.credits_start; panel + /api/vmix → Companion), parallelt med trinnet, uanset gren.
+async function runStep(pid, h, slotOverride, projType, creditKeys) {
+  if (creditKeys && creditKeys.has(h.key) && h.value === 'in') {
+    const cs = upsert(pid, 'credits_start', JSON.stringify({ t: Date.now(), key: h.key }))
+      .catch(e => console.error('[credits_start]', e));
+    await Promise.all([_runStep(pid, h, slotOverride, projType), cs]);
+    return;
+  }
+  await _runStep(pid, h, slotOverride, projType);
+}
+async function _runStep(pid, h, slotOverride, projType) {
   // Info step i en makro (Companion kan pege på en step-makro i stedet for den rå key).
   if (h.value === 'step' && !ALLOWED_KEYS.includes(h.key)) {
     await infoStep(pid, h.key, slotOverride || h.slot || '', projType);
@@ -236,6 +247,7 @@ export default async function handler(req, res) {
   // lineup) + makroer. Broadcast'en bærer key+value+slot (alt fra query → ingen DB nødvendig).
   const _val0  = req.query.value || '';
   const _slot0 = req.query.slot || '';
+  const _t0    = Date.now();   // kaldets start (≈ når broadcast'en sendes) — starttid for et credits-rul (nedtælling)
   const _fastFire = !macroId && _key0 && _val0 && _val0 !== 'step' && _key0 !== 'komm_alle' && _key0 !== 'lineup_trigger';
   const _bcEarly = _fastFire ? sbBroadcastRest(id, _key0, _val0, _slot0 ? { slot: String(_slot0) } : undefined) : null;
 
@@ -261,7 +273,15 @@ export default async function handler(req, res) {
   }
   if (macroId) {
     try {
-      const rows = await sbGet(`projekt_makroer?id=eq.${encodeURIComponent(macroId)}&projekt_id=eq.${encodeURIComponent(id)}&limit=1`);
+      const [rows, crRows] = await Promise.all([
+        sbGet(`projekt_makroer?id=eq.${encodeURIComponent(macroId)}&projekt_id=eq.${encodeURIComponent(id)}&limit=1`),
+        // KUN TV: projektets credit-grafikker (credits-IN i makroen skriver starttid til nedtællingen). Parallelt med
+        // makro-opslaget → ingen ekstra ventetid. Kampdag: intet ekstra opslag.
+        projType === 'tv'
+          ? sbGet(`projekt_grafik?projekt_id=eq.${encodeURIComponent(id)}&kategori=eq.credit&select=trigger_key`).catch(() => [])
+          : Promise.resolve([])
+      ]);
+      const creditKeys = new Set((crRows || []).map(r => r.trigger_key));
       const macro = rows[0];
       if (!macro) return res.status(404).json({ error: 'Makro ikke fundet' });
       // Pre-flight: afvis hele makroen op front hvis den samlede ventetid over-
@@ -292,7 +312,7 @@ export default async function handler(req, res) {
       if (batch.length) segments.push({ type: 'batch', steps: batch });
       for (const seg of segments) {
         if (seg.type === 'wait') { await new Promise(r => setTimeout(r, seg.ms)); continue; }
-        await Promise.all(seg.steps.map(h => runStep(id, h, slotOverride, projType)));
+        await Promise.all(seg.steps.map(h => runStep(id, h, slotOverride, projType, creditKeys)));
       }
       return res.status(200).json({ ok: true, fired: (macro.handlinger || []).length });
     } catch (err) {
@@ -307,6 +327,12 @@ export default async function handler(req, res) {
   // Custom-key valideres via _grafikRow fra den parallelle batch ovenfor (intet nyt opslag).
   if (!ALLOWED_KEYS.includes(key) && !_grafikRow) return res.status(400).json({ error: 'Ukendt key: ' + key });
   if (!value) return res.status(400).json({ error: 'value mangler' });
+
+  // Credits IN (KUN TV — credit-grafik findes kun dér): starttid til nedtællingen (panel + /api/vmix → Companion).
+  // Skrives sammen med triggeren, med serverens tid fra kaldets start. En fejl her vælter ikke selve triggeren.
+  const _csWrite = (_grafikRow && _grafikRow.kategori === 'credit' && value === 'in')
+    ? upsert(id, 'credits_start', JSON.stringify({ t: _t0, key })).catch(e => console.error('[credits_start]', e))
+    : null;
 
   try {
     // INFO step-afvikling: ét Companion-kald = næste trin. Dobbelt-gated til TV + info-grafik i infoStep.
@@ -362,10 +388,10 @@ export default async function handler(req, res) {
       // stadig awaited så serverless-funktionen ikke fryses før skrivet er færdigt. broadcast bærer slot →
       // grafikken fyrer STRAKS; active_sub er kun til /api/vmix + Companion-feedback + masters (selv-korrigerende) fallback.
       const _subWrite = (kat === 'sub') ? upsert(id, 'active_sub', String(slot)) : Promise.resolve();
-      const [bc] = await Promise.all([_bcEarly || sbBroadcastRest(id, key, value, { slot: String(slot) }), upsert(id, key, value), _subWrite]);
+      const [bc] = await Promise.all([_bcEarly || sbBroadcastRest(id, key, value, { slot: String(slot) }), upsert(id, key, value), _subWrite, _csWrite]);
       return res.status(200).json({ ok: true, key, value, slot, _bc: bc });
     }
-    const [bc] = await Promise.all([_bcEarly || sbBroadcastRest(id, key, value), upsert(id, key, value)]);
+    const [bc] = await Promise.all([_bcEarly || sbBroadcastRest(id, key, value), upsert(id, key, value), _csWrite]);
     res.status(200).json({ ok: true, key, value, slot: slot || undefined, _bc: bc });
   } catch (err) {
     res.status(err.code || 502).json({ error: String(err.message) });

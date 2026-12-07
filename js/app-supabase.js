@@ -139,6 +139,7 @@ async function fetchAll() {
 
   const speedRow     = settingsRaw.find(r => r.key === 'credits_speed');
   const speed        = speedRow ? parseFloat(speedRow.value) : 30;
+  const startRow     = settingsRaw.find(r => r.key === 'credits_start');   // TV: kørende credits-rul (nedtælling)
   const activeSubRow = settingsRaw.find(r => r.key === 'active_sub');
   activeSubSlot      = activeSubRow ? parseInt(activeSubRow.value) || 0 : 0;
 
@@ -183,7 +184,8 @@ async function fetchAll() {
         titel:  r.titel || '',
         navne:  r.navne || ''
       })),
-      speed
+      speed,
+      start: startRow ? (startRow.value || '') : ''
     }
   };
 }
