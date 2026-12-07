@@ -123,13 +123,27 @@ async function infoStep(pid, key, slotOverride, projType) {
   return { ok: true, key, value: val, slot: slot || undefined, box, total };
 }
 
+// Credits-nedtælling (KUN TV): gem starttiden for et nyt credits-rul i settings.credits_start = {t, key, sek} (panel
+// + /api/vmix → Companion tæller ned mod t + sek). sek = den samlede tid NU — et rul beholder sin tid, selv om den
+// rettes undervejs. Springer over, hvis samme credits blev sat IN for under 1,5 s siden (dobbelttryk/ekko —
+// grafikken ignorerer også det andet IN). Kører parallelt med selve triggeren; en fejl vælter den ikke.
+async function writeCreditsStart(pid, key, t) {
+  try {
+    const rows = await sbGet(`settings?projekt_id=eq.${encodeURIComponent(pid)}&key=in.(credits_start,credits_speed)&select=key,value`);
+    const val = k => ((rows || []).find(r => r.key === k) || {}).value;
+    let prev = null;
+    try { prev = val('credits_start') ? JSON.parse(val('credits_start')) : null; } catch { prev = null; }
+    if (prev && prev.key === key && t - Number(prev.t) >= 0 && t - Number(prev.t) < 1500) return;
+    const sek = Math.min(600, Math.max(10, parseFloat(val('credits_speed')) || 30));
+    await upsert(pid, 'credits_start', JSON.stringify({ t, key, sek }));
+  } catch (e) { console.error('[credits_start]', e); }
+}
+
 // Ét makro-trin. creditKeys (KUN TV): projektets credit-grafikkers triggere — et credits-IN skriver også starttiden
-// til nedtællingen (settings.credits_start; panel + /api/vmix → Companion), parallelt med trinnet, uanset gren.
+// til nedtællingen (writeCreditsStart), parallelt med trinnet, uanset gren.
 async function runStep(pid, h, slotOverride, projType, creditKeys) {
   if (creditKeys && creditKeys.has(h.key) && h.value === 'in') {
-    const cs = upsert(pid, 'credits_start', JSON.stringify({ t: Date.now(), key: h.key }))
-      .catch(e => console.error('[credits_start]', e));
-    await Promise.all([_runStep(pid, h, slotOverride, projType), cs]);
+    await Promise.all([_runStep(pid, h, slotOverride, projType), writeCreditsStart(pid, h.key, Date.now())]);
     return;
   }
   await _runStep(pid, h, slotOverride, projType);
@@ -328,10 +342,10 @@ export default async function handler(req, res) {
   if (!ALLOWED_KEYS.includes(key) && !_grafikRow) return res.status(400).json({ error: 'Ukendt key: ' + key });
   if (!value) return res.status(400).json({ error: 'value mangler' });
 
-  // Credits IN (KUN TV — credit-grafik findes kun dér): starttid til nedtællingen (panel + /api/vmix → Companion).
-  // Skrives sammen med triggeren, med serverens tid fra kaldets start. En fejl her vælter ikke selve triggeren.
-  const _csWrite = (_grafikRow && _grafikRow.kategori === 'credit' && value === 'in')
-    ? upsert(id, 'credits_start', JSON.stringify({ t: _t0, key })).catch(e => console.error('[credits_start]', e))
+  // Credits IN (KUN TV): starttid til nedtællingen (panel + /api/vmix → Companion) — sammen med triggeren, med
+  // serverens tid fra kaldets start. Se writeCreditsStart (dobbelttryk-værn, rullets egen tid).
+  const _csWrite = (projType === 'tv' && _grafikRow && _grafikRow.kategori === 'credit' && value === 'in')
+    ? writeCreditsStart(id, key, _t0)
     : null;
 
   try {

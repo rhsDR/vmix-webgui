@@ -31,8 +31,9 @@ function asciiJson(obj) {
 }
 
 // Credits-nedtælling (KUN TV): unix-ms for hvornår et kørende credits-rul er slut (slut-logoet er væk), ellers 0.
-// settings.credits_start = {t: unix-ms ved IN, key: credit-grafikkens trigger} skrives af panelet/trigger-API'et;
-// rullet varer PRÆCIS credits_sek (10-600 s) fra IN. 0, hvis triggeren ikke er 'in' (OUT / intet rul).
+// settings.credits_start = {t: unix-ms ved IN, key: credit-grafikkens trigger, sek: rullets samlede tid} skrives af
+// panelet/trigger-API'et; rullet varer PRÆCIS sek (10-600 s) fra IN — også selv om den samlede tid rettes
+// undervejs (ældre starttider uden sek: den gemte tid). 0, hvis triggeren ikke er 'in' (OUT / intet rul).
 function creditsSlut(settingsRaw, sek) {
   const row = (settingsRaw || []).find(r => r.key === 'credits_start');
   let cs = null;
@@ -40,7 +41,7 @@ function creditsSlut(settingsRaw, sek) {
   if (!cs || !cs.key || !(Number(cs.t) > 0)) return 0;
   const trig = (settingsRaw || []).find(r => r.key === cs.key);
   if (!trig || trig.value !== 'in') return 0;
-  const T = Math.min(600, Math.max(10, Number(sek) || 30));
+  const T = Math.min(600, Math.max(10, Number(cs.sek) || Number(sek) || 30));
   return Math.round(Number(cs.t) + T * 1000);
 }
 // Samme tidspunkt som "HH:MM:SS" i dansk tid (24 t), afrundet til hele sekunder — til Companion:

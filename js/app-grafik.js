@@ -308,7 +308,8 @@ async function _fireOneHandling(h, slotOverride) {
     return;
   }
   // Credits IN i en makro (KUN TV — credit-grafik findes kun dér): starttid til nedtællingen.
-  if (h.value === 'in' && typeof _crIsCreditTrig === 'function' && _crIsCreditTrig(h.key)) _crMarkStart(h.key);
+  if (h.value === 'in' && typeof _crIsCreditTrig === 'function' && _crIsCreditTrig(h.key))
+    _crMarkStart(h.key, (grafiktState[h.key] || 'out') !== 'out');
   await sbUpsert('settings', { projekt_id: aktivProjektId, key: h.key, value: h.value });
   grafiktState[h.key] = h.value;
 }
@@ -2467,9 +2468,10 @@ async function _fireRaw(p, out) {
       grafiktState[trig] = out ? 'out' : 'in';
       await sbUpsert('settings', { projekt_id: aktivProjektId, key: trig, value: out ? 'out' : 'in', slot: (!out && slot) ? slot : undefined });
     } else {
+      const _varLive = (grafiktState[trig] || 'out') !== 'out';
       grafiktState[trig] = out ? 'out' : 'in';
       // Credits IN: starttid til nedtællingen (afvikling + Companion) — rullet varer præcis den samlede tid.
-      if (!out && p.type === 'credit' && typeof _crMarkStart === 'function') _crMarkStart(trig);
+      if (!out && p.type === 'credit' && typeof _crMarkStart === 'function') _crMarkStart(trig, _varLive);
       await sbUpsert('settings', { projekt_id: aktivProjektId, key: trig, value: out ? 'out' : 'in' });
     }
   } catch { toast('Fejl ved afvikling', 'err'); }
