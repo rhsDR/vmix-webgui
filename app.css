@@ -1363,7 +1363,7 @@
       background: var(--red);
       animation: pulse-credits 1.4s ease-in-out infinite;
     }
-    /* TV: samlet tid skrives i et felt (erstatter skyderen) + infolinje under (præcis tid, tempo/advarsel) */
+    /* TV: samlet tid skrives i et felt (erstatter skyderen); under feltet står kun "Ikke gemt", når det er relevant */
     .credits-speed-bar .credits-tid-input {
       width: 96px; flex: 0 0 auto; padding: 6px 8px;
       font-size: 17px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums;
@@ -1371,7 +1371,7 @@
     .credits-speed-bar .credits-tid-input.invalid,
     .credits-speed-bar .credits-tid-input.invalid:focus { border-color: var(--red); }
     .credits-tid-info { flex-basis: 100%; font-size: 15px; line-height: 1.5; color: #bbb; }
-    .credits-tid-info b { color: #fff; }
+    .credits-tid-info:empty { display: none; }   /* kun "Ikke gemt" står her — ellers ingen tom linje */
     .credits-tid-warn { color: var(--orange); font-weight: 700; }
     .credits-cols {
       display: grid;

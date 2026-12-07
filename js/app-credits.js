@@ -16,71 +16,11 @@ async function _crLoadCustomPreview(url, frame) {
   frame.srcdoc = doc.includes('__PROJEKT_ID') ? doc : inject + html;
 }
 
-/* ── CREDITS-PLAN ── FÆLLES for SuperShowets credits_band.html og vmix-webgui js/app-credits.js: ret BEGGE steder
-   (en test tjekker, at de er ens).
-   Plan for et credits-rul i tre kolonner (tider i ms fra tekst-fasens start):
-   · rækkefølge efter orden, og ved samme nummer Venstre før Højre;
-   · løbende fordeling: næste kreditering går til den kolonne, der bliver ledig først (beregnet ved normalt tempo,
-     så fordelingen er den samme uanset tid). Én kreditering står i midten, to i venstre og højre;
-   · PRÆCIS tid: for lidt tid → skrivning, sletning og pauser skaleres ned i samme forhold; tid til overs →
-     længere pauser. Pausen beregnes pr. kolonne, så alle tre holder deres sidste kreditering til samme øjeblik
-     og slettes samtidig (ingen kolonne står tom). */
-var CR_TYPE_MS = 75, CR_ERASE_MS = 19, CR_HOLD_MS = 1000, CR_STAGGER_MS = 120;
-var CR_INTRO_MS = 600, CR_OUTRO_MS = 1100, CR_LOGO_MS = 4000;
-function _crTexts(c) {
-  return {
-    role: String((c && c.titel) || '').toUpperCase(),
-    names: String((c && c.navne) || '').split(/\n/).map(function (s) { return s.trim(); }).filter(Boolean).join('\n').toUpperCase()
-  };
-}
-function _crPlan(credits, availMs) {
-  var list = (credits || []).map(function (c, i) { return { c: c || {}, i: i }; }).sort(function (a, b) {
-    return ((Number(a.c.orden) || 0) - (Number(b.c.orden) || 0))
-      || ((a.c.side === 'H' ? 1 : 0) - (b.c.side === 'H' ? 1 : 0)) || (a.i - b.i);
-  }).map(function (x) { return _crTexts(x.c); });
-  var cols = [[], [], []], free = [0, CR_STAGGER_MS, 2 * CR_STAGGER_MS], last = [null, null, null];
-  list.forEach(function (t, n) {
-    var ci = 0;
-    if (list.length === 1) ci = 1;
-    else if (list.length === 2) ci = n ? 2 : 0;
-    else for (var k = 1; k < 3; k++) if (free[k] < free[ci]) ci = k;
-    var it = { role: t.role, names: t.names,
-               erase: last[ci] ? (last[ci].names.length + last[ci].role.length + 1) * CR_ERASE_MS : 0,
-               roleMs: t.role.length * CR_TYPE_MS, namesMs: t.names.length * CR_TYPE_MS };
-    cols[ci].push(it);
-    free[ci] += it.erase + it.roleMs + it.namesMs + CR_HOLD_MS;
-    last[ci] = t;
-  });
-  var fin = last.map(function (t) { return t ? (t.names.length + t.role.length + 1) * CR_ERASE_MS : 0; });
-  var finMax = Math.max(fin[0], fin[1], fin[2]), normal = 0;
-  for (var j = 0; j < 3; j++) if (cols[j].length) normal = Math.max(normal, free[j] + finMax);
-  var avail = Math.max(0, Number(availMs) || 0);
-  var c = normal > 0 ? Math.min(1, avail / normal) : 1;
-  var holdEnd = avail - finMax * c;
-  var out = cols.map(function (items, ci) {
-    if (!items.length) return null;
-    var at = ci * CR_STAGGER_MS * c, work = 0;
-    items.forEach(function (it) { work += it.erase + it.roleMs + it.namesMs; });
-    var hold = Math.max(0, (holdEnd - at - work * c) / items.length), steps = [];
-    items.forEach(function (it) {
-      var st = { eraseAt: at, eraseMs: it.erase * c, typeAt: at + it.erase * c,
-                 roleMs: it.roleMs * c, namesMs: it.namesMs * c, role: it.role, names: it.names };
-      at = st.typeAt + st.roleMs + st.namesMs + hold;
-      st.holdUntil = at;
-      steps.push(st);
-    });
-    return { steps: steps, hold: hold, finalEraseAt: holdEnd, finalEraseMs: fin[ci] * c };
-  });
-  return { cols: out, scale: c, normalMs: normal, endMs: avail, count: list.length };
-}
-/* ── /CREDITS-PLAN ── */
-
 // ── Samlet tid + nedtælling (KUN TV) ──────────────────────────
 // TV-credits-grafikken (credits_band) varer PRÆCIS den samlede tid fra IN, til slut-logoet er væk (credits_speed i
-// sekunder, 0:10-10:00). Tiden skrives i et felt (m:ss); infolinjen viser, om navnene skal skrives hurtigere end
-// normalt (samme plan som grafikken, _crPlan ovenfor). Mens rullet kører, tæller afviklingen ned mod slut — fra
-// starttiden i settings.credits_start (skrives ved IN af panel, makro og Companion).
-const CR_FETCH_MS = 300;   // skøn: grafikkens hentning af credits ved IN (går fra tiden til tekst)
+// sekunder, 0:10-10:00; er tiden kort, skriver grafikken selv hurtigere). Tiden skrives i et felt (m:ss). Mens rullet
+// kører, tæller afviklingen ned mod slut — fra starttiden i settings.credits_start (skrives ved IN af panel, makro og
+// Companion).
 let _crTidDraft = null;    // skrevet, men ugemt tid (overlever en gentegning af fanen)
 let _crTick = null;        // nedtællings-ticker (kører kun, mens en credit er live)
 let _crLocalMarkAt = 0;    // hvornår DETTE panel sidst satte credits IN (dets starttid vinder over en ældre DB-læsning)
@@ -117,28 +57,13 @@ function _crTotalMs() { return _crClampSek(creditsData.speed) * 1000; }
 // Det KØRENDE ruls samlede tid (ms): dets egen tid fra starten (ældre starttider uden sek: den gemte).
 function _crRollMs() { return creditsStart && creditsStart.sek > 0 ? _crClampSek(creditsStart.sek) * 1000 : _crTotalMs(); }
 
-// Skøn til CREDITS-fanen: kan navnene skrives i normalt tempo på tiden? (Nye, ugemte kort tæller ikke med.)
-function _crEstimate(sek) {
-  const total = _crClampSek(sek) * 1000;
-  const fixed = CR_INTRO_MS + CR_OUTRO_MS + CR_LOGO_MS + CR_FETCH_MS;
-  const p = _crPlan((creditsData.items || []).filter(it => !it.isNew), total - fixed);
-  return { scale: p.scale, normalTotalMs: p.normalMs + fixed, count: p.count };
-}
-// unsaved: tiden i feltet er skrevet, men IKKE gemt (det gemte gælder stadig — også i afviklingen).
-function _crInfoHTML(sek, unsaved) {
-  let html = `Varer præcis <b>${_crFmt(_crClampSek(sek))}</b> fra IN, til slut-logoet er væk`;
-  if (unsaved) html += ` — <span class="credits-tid-warn">ikke gemt (tryk GEM)</span>`;
-  const est = _crEstimate(sek);
-  if (!est.count) return html;
-  html += ` · Normalt tempo: ca. ${_crFmt(est.normalTotalMs / 1000)}`;
-  if (est.scale < 0.995) {
-    const x = (1 / est.scale).toFixed(1).replace('.', ',');
-    html += ` — <span class="credits-tid-warn">navnene skrives ${x}× hurtigere${est.scale < 0.5 ? ' (svært at læse)' : ''}</span>`;
-  }
-  return html;
+// Under tidsfeltet står KUN noget, når den skrevne tid (v) ikke er gemt — så gælder den gamle stadig, også i
+// afviklingen. Ellers intet.
+function _crTidHint(v) {
+  return (v != null && v !== _crClampSek(creditsData.speed)) ? '<span class="credits-tid-warn">Ikke gemt — tryk GEM</span>' : '';
 }
 
-// TV: tidsfeltet i CREDITS-fanen. Skriv → infolinjen følger med (ugyldig tid = rød kant, ugemt = "ikke gemt");
+// TV: tidsfeltet i CREDITS-fanen. Ugyldig tid = rød kant, ugemt tid = "Ikke gemt — tryk GEM" under feltet;
 // Enter/GEM gemmer; Esc fortryder. Fejler gem, står det skrevne der stadig (og den gamle tid gælder).
 function _crWireTidBar(bar) {
   const inp = bar.querySelector('#creditsTid');
@@ -149,7 +74,7 @@ function _crWireTidBar(bar) {
     if (!el || !info) return;
     const v = _crParseTid(el.value);
     el.classList.toggle('invalid', v == null);
-    info.innerHTML = _crInfoHTML(v != null ? v : creditsData.speed, v != null && v !== _crClampSek(creditsData.speed));
+    info.innerHTML = _crTidHint(v);
   };
   const save = async () => {
     const sek = _crParseTid($inp().value);
@@ -322,7 +247,7 @@ function renderCredits() {
   const speedBar = document.createElement('div');
   speedBar.className = 'credits-speed-bar';
   // TV-projekter: credits-grafikken (credits_band) varer PRÆCIS den samlede tid (fra IN, til slut-logoet er væk) →
-  // tiden SKRIVES i et felt (m:ss) med en infolinje om tempoet (_crWireTidBar). Kampdag: skyderen er scroll-
+  // tiden SKRIVES i et felt (m:ss; _crWireTidBar). Kampdag: skyderen er scroll-
   // hastighed som hidtil (uændret).
   const _crIsTv = (typeof projektType !== 'undefined' && projektType === 'tv');
   const _crUrlBox = `
