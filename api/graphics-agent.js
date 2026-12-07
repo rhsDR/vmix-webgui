@@ -131,6 +131,10 @@ Grafik kan hente live projekt-data fra systemets vMix-API:
   · ticker_normal, ticker_breaking = hele den samlede rulletekst (FÆRDIG HTML).
   · credits = ARRAY af rulletekst-sektioner: [{side:'V'|'H' (venstre/højre kolonne), orden, titel,
     navne}]. navne = personer som tekst, én pr. linje (adskilt af linjeskift eller komma).
+  · credits_sek = SAMLET TID (sek, 10-600) for et credits-rul i TV. KRAV til en credit-grafik: rullet varer
+    PRÆCIS credits_sek fra runAnimationIN, til ALT er af skærmen (inkl. et evt. slut-logo) — planlæg tiderne
+    ud fra den (skalér tempo/pauser), mål fra kaldet af runAnimationIN, og send så
+    parent.postMessage({type:'grafikDone'},'*'). Panelets og Companions nedtælling regner med det.
   · info = ARRAY af info-bokse: [{overskrift, indhold, output}]. output = hoved/komm/overlay-3 =
     hvilket overlay boksen hører til (filtrér evt. på output hvis grafikken kun skal vise ét overlays).
   · (kun kampdag) K1 … K6 = kamp nr. 1-6: K{n}_h1_L/K = hjemmeholdets lange/korte navn,

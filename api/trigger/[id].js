@@ -139,16 +139,16 @@ async function writeCreditsStart(pid, key, t) {
   } catch (e) { console.error('[credits_start]', e); }
 }
 
-// Ét makro-trin. creditKeys (KUN TV): projektets credit-grafikkers triggere — et credits-IN skriver også starttiden
-// til nedtællingen (writeCreditsStart), parallelt med trinnet, uanset gren.
-async function runStep(pid, h, slotOverride, projType, creditKeys) {
-  if (creditKeys && creditKeys.has(h.key) && h.value === 'in') {
-    await Promise.all([_runStep(pid, h, slotOverride, projType), writeCreditsStart(pid, h.key, Date.now())]);
+// Ét makro-trin. katMap (KUN TV): trigger_key → kategori for makroens egne grafikker med IN, hentet ÉN gang for hele
+// makroen. Et credits-IN skriver også starttiden til nedtællingen (writeCreditsStart), parallelt med trinnet.
+async function runStep(pid, h, slotOverride, projType, katMap) {
+  if (katMap && katMap.get(h.key) === 'credit' && h.value === 'in') {
+    await Promise.all([_runStep(pid, h, slotOverride, projType, katMap), writeCreditsStart(pid, h.key, Date.now())]);
     return;
   }
-  await _runStep(pid, h, slotOverride, projType);
+  await _runStep(pid, h, slotOverride, projType, katMap);
 }
-async function _runStep(pid, h, slotOverride, projType) {
+async function _runStep(pid, h, slotOverride, projType, katMap) {
   // Info step i en makro (Companion kan pege på en step-makro i stedet for den rå key).
   if (h.value === 'step' && !ALLOWED_KEYS.includes(h.key)) {
     await infoStep(pid, h.key, slotOverride || h.slot || '', projType);
@@ -215,10 +215,13 @@ async function _runStep(pid, h, slotOverride, projType) {
   const _eff = slotOverride || h.slot || '';
   if (_eff && h.value !== 'out' && !ALLOWED_KEYS.includes(h.key)) {
     let kat = '';
-    try {
-      const gr = await sbGet(`projekt_grafik?projekt_id=eq.${encodeURIComponent(pid)}&trigger_key=eq.${encodeURIComponent(h.key)}&limit=1&select=kategori`);
-      kat = gr[0]?.kategori || '';
-    } catch {}
+    if (katMap && katMap.has(h.key)) kat = katMap.get(h.key);   // TV-makro: hentet én gang for hele makroen
+    else {
+      try {
+        const gr = await sbGet(`projekt_grafik?projekt_id=eq.${encodeURIComponent(pid)}&trigger_key=eq.${encodeURIComponent(h.key)}&limit=1&select=kategori`);
+        kat = gr[0]?.kategori || '';
+      } catch {}
+    }
     // active_sub skrives PARALLELT med broadcast+trigger (ikke serielt før) → sparer en rundtur, stadig awaited.
     const _subWrite = (kat === 'sub') ? upsert(pid, 'active_sub', String(_eff)) : Promise.resolve();
     await Promise.all([sbBroadcastRest(pid, h.key, h.value, { slot: String(_eff) }), upsert(pid, h.key, h.value), _subWrite]);
@@ -287,15 +290,7 @@ export default async function handler(req, res) {
   }
   if (macroId) {
     try {
-      const [rows, crRows] = await Promise.all([
-        sbGet(`projekt_makroer?id=eq.${encodeURIComponent(macroId)}&projekt_id=eq.${encodeURIComponent(id)}&limit=1`),
-        // KUN TV: projektets credit-grafikker (credits-IN i makroen skriver starttid til nedtællingen). Parallelt med
-        // makro-opslaget → ingen ekstra ventetid. Kampdag: intet ekstra opslag.
-        projType === 'tv'
-          ? sbGet(`projekt_grafik?projekt_id=eq.${encodeURIComponent(id)}&kategori=eq.credit&select=trigger_key`).catch(() => [])
-          : Promise.resolve([])
-      ]);
-      const creditKeys = new Set((crRows || []).map(r => r.trigger_key));
+      const rows = await sbGet(`projekt_makroer?id=eq.${encodeURIComponent(macroId)}&projekt_id=eq.${encodeURIComponent(id)}&limit=1`);
       const macro = rows[0];
       if (!macro) return res.status(404).json({ error: 'Makro ikke fundet' });
       // Pre-flight: afvis hele makroen op front hvis den samlede ventetid over-
@@ -310,6 +305,22 @@ export default async function handler(req, res) {
           error: `Makro for lang: ${(totalWaitMs / 1000).toFixed(1)}s ventetid overstiger grænsen på ${MAX_MACRO_WAIT_MS / 1000}s (Vercel-timeout). Del makroen op i flere Companion-knapper.`,
           tooLong: true, totalWaitMs, maxWaitMs: MAX_MACRO_WAIT_MS
         });
+      }
+      // KUN TV: kategorien for makroens egne grafikker med IN — ÉT opslag for hele makroen, som trinene deler (sub →
+      // active_sub, credit → starttid til nedtællingen) i stedet for ét opslag pr. trin. Et makro uden egne IN-trin
+      // (fx et rent AF-makro) laver intet opslag. Kampdag: uændret (trinene slår selv op, som før).
+      let katMap = null;
+      if (projType === 'tv') {
+        const egne = [...new Set((macro.handlinger || [])
+          .filter(h => h && h.value === 'in' && h.key && h.key !== 'wait' && h.key !== 'alle_af' && !ALLOWED_KEYS.includes(h.key))
+          .map(h => String(h.key)))];
+        if (egne.length) {
+          try {
+            const liste = egne.map(k => encodeURIComponent('"' + k.replace(/["\\]/g, '') + '"')).join(',');
+            const gr = await sbGet(`projekt_grafik?projekt_id=eq.${encodeURIComponent(id)}&trigger_key=in.(${liste})&select=trigger_key,kategori`);
+            katMap = new Map((gr || []).map(r => [r.trigger_key, r.kategori || '']));
+          } catch { katMap = null; }   // fejl → trinene slår selv op (som før); ingen credits-starttid
+        }
       }
       // Group consecutive non-wait steps into batches; each batch runs in parallel
       const segments = [];
@@ -326,7 +337,7 @@ export default async function handler(req, res) {
       if (batch.length) segments.push({ type: 'batch', steps: batch });
       for (const seg of segments) {
         if (seg.type === 'wait') { await new Promise(r => setTimeout(r, seg.ms)); continue; }
-        await Promise.all(seg.steps.map(h => runStep(id, h, slotOverride, projType, creditKeys)));
+        await Promise.all(seg.steps.map(h => runStep(id, h, slotOverride, projType, katMap)));
       }
       return res.status(200).json({ ok: true, fired: (macro.handlinger || []).length });
     } catch (err) {

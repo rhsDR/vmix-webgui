@@ -396,7 +396,7 @@
   <pre>slut = jsonpath($(custom:vmix_Proj_2_DATA), '$[0].credits_slut_hms')
 rest = slut ? timeDiff($(internal:time_hms), slut) : 0
 rest > 0 ? `CREDITS\n${secondsToTimestamp(rest, 'mm:ss')}` : 'CREDITS'</pre>
-  <p class="muted">Skift <code>vmix_Proj_2_DATA</code> ud med den variabel, der henter dit projekts data. Knappen viser nedtællingen få sekunder efter IN (dataene er op til ~5 sek gamle) og regner derefter selv ned mod sluttidspunktet — så maskinernes ure skal gå rigtigt.</p>
+  <p class="muted">Skift <code>vmix_Proj_2_DATA</code> ud med den variabel, der henter dit projekts data. Knappen viser nedtællingen typisk 5–10 sek efter IN (dataene hentes og caches nogle sekunder ad gangen) og regner derefter selv ned mod sluttidspunktet — så maskinernes ure skal gå rigtigt. Nedtællingen giver ingen ekstra trafik: den bruger de data, Companion allerede henter, og tæller ned lokalt.</p>
 
   <h3>Kortere links med Base URL</h3>
   <p>I Companion → <b>Connections</b> → din <b>Generic HTTP</b>-forbindelse kan du sætte <b>Base URL</b> til <code>https://vmix-control.vercel.app</code> (uden <code>/</code> til sidst). Så skriver du i hver knaps <b>URI</b>-felt kun resten, fra <code>/api/trigger/…</code>. Et link der starter med <code>http</code> ignorerer Base URL.</p>
