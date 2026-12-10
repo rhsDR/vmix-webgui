@@ -372,7 +372,11 @@ async function loadTvSubs() {
     const v = r && r.value ? JSON.parse(r.value) : null;
     tvSubs = (Array.isArray(v) && v.length) ? v.filter(n => Number.isInteger(n) && n >= 1) : Array.from({ length: 15 }, (_, i) => i + 1);
     _tvSubsOk = true;
-  } catch { tvSubs = Array.from({ length: 15 }, (_, i) => i + 1); _tvSubsOk = false; }
+  } catch {
+    // Hentningen fejlede: behold den sidst kendte liste (realtime holder den frisk). Kun hvis den aldrig er hentet,
+    // bruges standarden 1–15 — og så synker afviklingen ikke (_tvSubsOk false), så intet slettes fra den.
+    if (!_tvSubsOk) tvSubs = Array.from({ length: 15 }, (_, i) => i + 1);
+  }
   _ensureSubsPadded();
 }
 async function saveTvSubs(okMsg) {
