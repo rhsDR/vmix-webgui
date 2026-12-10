@@ -208,8 +208,13 @@ sbClient.channel('db-changes')
         } else if (p.new.key === 'tv_subs') {
           // Dynamiske subs (KUN TV): synk aktive sub-pladser mellem operatører. Kampdag skriver den aldrig.
           if (p.new.projekt_id === aktivProjektId && typeof projektType !== 'undefined' && projektType === 'tv') {
-            try { const v = JSON.parse(p.new.value || '[]'); if (Array.isArray(v)) tvSubs = v.filter(n => Number.isInteger(n) && n >= 1); } catch {}
+            try {
+              const v = JSON.parse(p.new.value || '[]');
+              if (Array.isArray(v)) { tvSubs = v.filter(n => Number.isInteger(n) && n >= 1); if (typeof _tvSubsOk !== 'undefined') _tvSubsOk = true; }
+            } catch {}
             if (typeof _ensureSubsPadded === 'function') _ensureSubsPadded();
+            // AFVIKLING tæller kun pladserne i tv_subs → en slettet sub forsvinder også her med det samme.
+            if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
             // Spring DOM-renderen over hvis brugeren er midt i at redigere en sub (fx lige efter ＋ Tilføj sub,
             // hvor ekkoet af mit eget tv_subs-gem ellers ville rive det fokuserede input væk). Data er synket ovenfor.
             const _ae = document.activeElement;

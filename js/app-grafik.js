@@ -63,7 +63,12 @@ let _afvMigHidden = new Set();    // (midlertidig) gamle "trukket ud"-refs til m
 // Ellers kan én netværksfejl ved load (→ tom pool) slette den gemte rundown i DB hos alle operatører.
 // Sættes af loadKunstomGrafik, loadAfviklingGrupper, loadInfoBokse (app-info.js) og init (subs, app-init.js).
 var _afvSrcOk = { grafik: false, grupper: false, info: false, subs: false };
-function _afvSourcesReady() { return _afvSrcOk.grafik && _afvSrcOk.grupper && _afvSrcOk.info && _afvSrcOk.subs; }
+// TV: også listen over sub-pladser (tv_subs) skal være hentet — afviklingen tæller kun de pladser (_tvAfviklingPool), så en
+// fejlet hentning (reserven 1–15) ellers kunne slette sub 16+ fra afviklingen hos alle.
+function _afvSourcesReady() {
+  const tvSubsOk = typeof projektType === 'undefined' || projektType !== 'tv' || (typeof _tvSubsOk !== 'undefined' && _tvSubsOk);
+  return _afvSrcOk.grafik && _afvSrcOk.grupper && _afvSrcOk.info && _afvSrcOk.subs && tvSubsOk;
+}
 // Blokér skriv af rundown'en hvis den ikke er indlæst korrekt — ellers overskriver vi DB med en tom fallback.
 function _afvCanSave() {
   if (_afvSrcOk.grupper) return true;
@@ -1662,7 +1667,12 @@ function _tvAfviklingPool() {
     const color = (cat === 'credit') ? '#84cc16' : (g.color || _AFV_CAT_COLOR[cat] || '#888888');
     const prv = (g.file_url || '') + '?p=' + encodeURIComponent(_pid) + '&preview=1';   // preview-URL (PRW / auto-preview)
     if (cat === 'sub') {
+      // Kun pladser, der findes i SUBS (tv_subs). En slettet plads kan stadig have tekst i hukommelsen hos andre
+      // operatører (realtime får ikke DELETE af subs) eller have en række, der blev stående — den må ikke tælle med,
+      // ellers lægger afviklingen den tilbage i GRAFIKKER (og to paneler kan skrive frem og tilbage).
+      const _aktive = new Set(typeof tvSubs !== 'undefined' ? tvSubs : []);
       (typeof subs !== 'undefined' ? subs : []).forEach((s, i) => {
+        if (!_aktive.has(i + 1)) return;
         if ((s.navn || '').trim() || (s.titel || '').trim())
           pool.push({ ref: g.trigger_key + ':' + (i + 1), trig: g.trigger_key, slot: String(i + 1), type: 'sub', label: s.navn || ('Sub ' + (i + 1)), titel: s.titel || '', color, prv });
       });

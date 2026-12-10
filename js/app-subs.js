@@ -347,6 +347,8 @@ let tvSubs = Array.from({ length: 15 }, (_, i) => i + 1);
 // TV-link i tabellen kunne tømme TV's egen sub 16–23, også on air. Kampdag bruger stadig vmix_calls uændret.
 // null = nøglen findes ikke endnu (SQL'en ikke kørt) → feltet viser tabellens link, så intet står tomt.
 let tvVmcLinks = Array(8).fill(null);
+// true, når tv_subs er hentet (også "ingen række" = standard 1–15). Afviklingen synker først da (_afvSourcesReady).
+let _tvSubsOk = false;
 const _TV_VMC_KEYS = Array.from({ length: 8 }, (_, i) => 'tv_vmc_' + (i + 1));
 function _tvVmcLink(i) {
   const v = tvVmcLinks[i];
@@ -365,7 +367,8 @@ async function loadTvSubs() {
     const r = rows.find(x => x.key === 'tv_subs');
     const v = r && r.value ? JSON.parse(r.value) : null;
     tvSubs = (Array.isArray(v) && v.length) ? v.filter(n => Number.isInteger(n) && n >= 1) : Array.from({ length: 15 }, (_, i) => i + 1);
-  } catch { tvSubs = Array.from({ length: 15 }, (_, i) => i + 1); }
+    _tvSubsOk = true;
+  } catch { tvSubs = Array.from({ length: 15 }, (_, i) => i + 1); _tvSubsOk = false; }
   _ensureSubsPadded();
 }
 async function saveTvSubs(okMsg) {
