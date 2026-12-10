@@ -42,19 +42,20 @@ function rerenderSub(i) {
 // for projektet). vMix Call-links (kampdag-synkede) bevares. Realtime-UPDATE synker andre åbne paneler.
 async function clearAllSubs() {
   if (!confirm('Ryd ALLE subs og vMix Calls?\n\nNavn, titel og side nulstilles for alle. Dette kan ikke fortrydes.')) return;
-  // TV-projekter har INGEN kampdag-tilknytning → ryd også vMix Call-link'et. (Kun kampdag beholder link'et,
-  // da det dér er synket til kampens vMix Call.)
+  // TV-projekter har INGEN kampdag-tilknytning → ryd også vMix Call-linkene. De ligger i TV's egne nøgler
+  // (tv_vmc_N, _tvVmcClearAll) — vmix_calls røres ikke i TV. (Kun kampdag beholder link'et, da det dér er synket til
+  // kampens vMix Call.)
   const isTv = (typeof projektType !== 'undefined' && projektType === 'tv');
-  const vmcBody = isTv ? { navn: '', titel: '', side: 'venstre', link: '' } : { navn: '', titel: '', side: 'venstre' };
+  const vmcBody = { navn: '', titel: '', side: 'venstre' };   // kun Kampdag (uændret)
   // TV: "Som skrevet" nulstilles også (tom plads = VERSALER igen). Kampdag: body uændret.
   const subBody = isTv ? { navn: '', titel: '', side: 'venstre', navn_fri: false, titel_fri: false } : { navn: '', titel: '', side: 'venstre' };
   try {
     await Promise.all([
       sbPatch('subs?projekt_id=eq.' + aktivProjektId, subBody),
-      sbPatch('vmix_calls?projekt_id=eq.' + aktivProjektId, vmcBody),
+      isTv ? _tvVmcClearAll() : sbPatch('vmix_calls?projekt_id=eq.' + aktivProjektId, vmcBody),
     ]);
     subs.forEach(s => { s.navn = ''; s.titel = ''; s.side = 'venstre'; s.editMode = false; if (isTv) { s.navn_fri = false; s.titel_fri = false; } });
-    vmixCalls.forEach(c => { c.navn = ''; c.titel = ''; c.side = 'venstre'; c.editMode = false; if (isTv) c.link = ''; });
+    if (!isTv) vmixCalls.forEach(c => { c.navn = ''; c.titel = ''; c.side = 'venstre'; c.editMode = false; });
     renderSubs();
     toast('Alle subs og vMix Calls ryddet', 'ok');
   } catch { toast('Fejl ved rydning', 'err'); }
@@ -341,6 +342,16 @@ async function saveVmixCallRow(i, keepOpen) {
 // Pladserne er slot-STABILE: slet = hul, tilføj = laveste frie nummer (genbrug). Kampdag rører den ALDRIG.
 // Default [1..15] så SUBS-fanen ikke flasher tom før loadTvSubs henter den rigtige liste.
 let tvSubs = Array.from({ length: 15 }, (_, i) => i + 1);
+// TV's 8 vMix Call-links ligger i EGNE nøgler (settings.tv_vmc_1 … tv_vmc_8) — ikke i vmix_calls-tabellen. Master sender
+// alle vmix_calls-ændringer videre til sub-grafikken som plads 16–23 (Kampdags regel: vMix Call k = sub 15+k), så et
+// TV-link i tabellen kunne tømme TV's egen sub 16–23, også on air. Kampdag bruger stadig vmix_calls uændret.
+// null = nøglen findes ikke endnu (SQL'en ikke kørt) → feltet viser tabellens link, så intet står tomt.
+let tvVmcLinks = Array(8).fill(null);
+const _TV_VMC_KEYS = Array.from({ length: 8 }, (_, i) => 'tv_vmc_' + (i + 1));
+function _tvVmcLink(i) {
+  const v = tvVmcLinks[i];
+  return v != null ? v : ((vmixCalls[i] && vmixCalls[i].link) || '');
+}
 function _ensureSubsPadded() {
   const maxSlot = Math.max(15, ...(tvSubs.length ? tvSubs : [15]));
   while (subs.length < maxSlot) subs.push(makeSub());
@@ -348,8 +359,11 @@ function _ensureSubsPadded() {
 async function loadTvSubs() {
   if (typeof projektType === 'undefined' || projektType !== 'tv') return;   // KUN TV
   try {
-    const rows = await sbGet('settings?select=value&key=eq.tv_subs&projekt_id=eq.' + aktivProjektId);
-    const v = rows[0] && rows[0].value ? JSON.parse(rows[0].value) : null;
+    // tv_subs + TV's vMix Call-links (tv_vmc_1…8) i ÉN forespørgsel (lige så mange som før).
+    const rows = (await sbGet('settings?select=key,value&key=in.(tv_subs,' + _TV_VMC_KEYS.join(',') + ')&projekt_id=eq.' + aktivProjektId)) || [];
+    tvVmcLinks = _TV_VMC_KEYS.map(k => { const r = rows.find(x => x.key === k); return r ? (r.value || '') : null; });
+    const r = rows.find(x => x.key === 'tv_subs');
+    const v = r && r.value ? JSON.parse(r.value) : null;
     tvSubs = (Array.isArray(v) && v.length) ? v.filter(n => Number.isInteger(n) && n >= 1) : Array.from({ length: 15 }, (_, i) => i + 1);
   } catch { tvSubs = Array.from({ length: 15 }, (_, i) => i + 1); }
   _ensureSubsPadded();
@@ -497,12 +511,11 @@ function renderSubsTV() {
 }
 
 function buildVmixLinkRow(i) {
-  const c   = vmixCalls[i] || {};
   const row = document.createElement('div');
   row.className = 'subs-tv-link-row';
   row.innerHTML = `
     <span class="subs-tv-link-num">vMix Call ${i + 1}</span>
-    <input class="form-input subs-tv-link-input" id="vlink-${i}" value="${esc(c.link || '')}" placeholder="Indsæt vMix Call-link">
+    <input class="form-input subs-tv-link-input" id="vlink-${i}" value="${esc(_tvVmcLink(i))}" placeholder="Indsæt vMix Call-link">
     <button class="copy-btn icon-btn" id="vlinkcp-${i}" title="Kopiér link">⎘</button>`;
   const inp = row.querySelector('#vlink-' + i);
   inp.addEventListener('change', () => saveVmixLinkTV(i, inp.value));
@@ -515,19 +528,27 @@ function buildVmixLinkRow(i) {
 function rerenderVmixLinkTV(i) {
   const inp = document.getElementById('vlink-' + i);
   if (!inp || inp === document.activeElement) return;
-  inp.value = (vmixCalls[i] && vmixCalls[i].link) || '';
+  inp.value = _tvVmcLink(i);
 }
 
-// Gem KUN link-feltet. Rører ALDRIG navn/titel/side eller kampe-tabellen → fuldt kampdag-isoleret.
+// Gem KUN link-feltet — i TV's egen nøgle (tv_vmc_N), én nøgle pr. link, så to operatører ikke overskriver hinandens
+// links. Rører ALDRIG vmix_calls eller kampe-tabellen → fuldt kampdag-isoleret, og Master får intet "sub 16–23".
 async function saveVmixLinkTV(i, url) {
-  const c = vmixCalls[i];
   url = (url || '').trim();
-  if ((c.link || '') === url) return;
-  c.link = url;
+  if (_tvVmcLink(i) === url) return;
+  const prev = tvVmcLinks[i];
+  tvVmcLinks[i] = url;
   try {
-    await sbPatch('vmix_calls?projekt_id=eq.' + aktivProjektId + '&slot=eq.' + (i + 1), { link: url });
+    await sbUpsert('settings', { projekt_id: aktivProjektId, key: _TV_VMC_KEYS[i], value: url });
     toast('Link gemt ✓', 'ok');
-  } catch { toast('Fejl ved gem', 'err'); }
+  } catch { tvVmcLinks[i] = prev; toast('Fejl ved gem', 'err'); }   // feltet beholder det skrevne → prøver igen
+}
+
+// "Ryd alt" (TV): de udfyldte links sættes til '' i egne nøgler (vmix_calls røres ikke).
+async function _tvVmcClearAll() {
+  const idx = _TV_VMC_KEYS.map((_, i) => i).filter(i => _tvVmcLink(i));
+  await Promise.all(idx.map(i => sbUpsert('settings', { projekt_id: aktivProjektId, key: _TV_VMC_KEYS[i], value: '' })));
+  idx.forEach(i => { tvVmcLinks[i] = ''; });
 }
 
 // Projektets sub-grafik (kategori 'sub') → file_url til preview. SUBS er default-fane i TV (før grafik-

@@ -135,6 +135,12 @@ export default async function handler(req, res) {
       vmixCalls[`VMC${r.slot}_t`] = r.titel || '';
       vmixCalls[`VMC${r.slot}_l`] = r.link  || '';
     });
+    // TV gemmer sine links i egne nøgler (settings.tv_vmc_N), ikke i vmix_calls (som Master læser som sub 16–23).
+    // Findes nøglen ikke endnu, gælder tabellens link ovenfor. Kampdag: uændret.
+    if (projekt.type === 'tv') settingsRaw.forEach(s => {
+      const m = /^tv_vmc_([1-8])$/.exec(s.key || '');
+      if (m) vmixCalls[`VMC${m[1]}_l`] = s.value || '';
+    });
 
     const json = {
       projekt: {

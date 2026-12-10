@@ -216,6 +216,13 @@ sbClient.channel('db-changes')
             const _editingSub = _ae && document.getElementById('subsTvList')?.contains(_ae);
             if (!_editingSub && document.getElementById('tab-subs')?.classList.contains('active') && typeof renderSubs === 'function') renderSubs();
           }
+        } else if (/^tv_vmc_[1-8]$/.test(p.new.key)) {
+          // TV's vMix Call-links (egne nøgler, KUN TV — se app-subs.js): opdatér feltet hos de andre operatører.
+          if (typeof projektType !== 'undefined' && projektType === 'tv' && typeof tvVmcLinks !== 'undefined') {
+            const i = parseInt(p.new.key.slice(7), 10) - 1;
+            tvVmcLinks[i] = p.new.value || '';
+            if (typeof rerenderVmixLinkTV === 'function') rerenderVmixLinkTV(i);
+          }
         } else if (p.new.key === 'afvikling_grupper') {
           // GRAFIK → Afvikling-grupper (KUN TV). Synk på tværs af operatører. Kampdag skriver den aldrig.
           if (p.new.projekt_id === aktivProjektId && typeof projektType !== 'undefined' && projektType === 'tv') {
