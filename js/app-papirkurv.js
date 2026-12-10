@@ -61,9 +61,32 @@ async function _pkTilbage(row) {
   return false;
 }
 async function _pkTilbageTabte() {
+  if (!_pk.tabt.length) return;   // intet at gøre (eller et andet forsøg er i gang) — browserens kopi røres ikke
   const tabte = _pk.tabt.splice(0);
   for (const row of tabte) if (!(await _pkTilbage(row))) _pk.tabt.push(row);
+  if (_pk.tabt.length) _pkPlanlaegTilbage(); else { _pkTabtForsoeg = 0; _pkGemTabt(); }
 }
+// Tabte rækker gemmes også i browseren (overlever genindlæsning/lukning af panelet) og prøves lagt tilbage hvert 10. s
+// og ved "online" — KUN mens der er en tabt række (ingen trafik i normal drift).
+const _pkTabtNoegle = () => 'pk_tabt_' + aktivProjektId;
+function _pkGemTabt() {
+  try { if (_pk.tabt.length) localStorage.setItem(_pkTabtNoegle(), JSON.stringify(_pk.tabt)); else localStorage.removeItem(_pkTabtNoegle()); } catch {}
+}
+let _pkTabtTimer = null, _pkTabtForsoeg = 0;
+function _pkPlanlaegTilbage() {
+  _pkGemTabt();
+  // Højst 60 forsøg (~10 min) i træk; derefter ved næste åbning af papirkurven (eller "online"/genindlæsning).
+  if (!_pk.tabt.length || _pkTabtTimer || _pkTabtForsoeg >= 60) return;
+  _pkTabtTimer = setTimeout(() => { _pkTabtTimer = null; _pkTabtForsoeg++; _pkTilbageTabte(); }, 10000);
+}
+(function _pkGenoptagTabte() {
+  try {
+    const v = JSON.parse(localStorage.getItem(_pkTabtNoegle()) || '[]');
+    if (Array.isArray(v)) v.forEach(r => { if (r && r.id && !_pk.tabt.some(x => x.id === r.id)) _pk.tabt.push(r); });
+  } catch {}
+  if (_pk.tabt.length) _pkPlanlaegTilbage();
+  try { addEventListener('online', () => { if (_pk.tabt.length) _pkTilbageTabte(); }); } catch {}
+})();
 // Flere settings-nøgler i ÉT bulk-upsert (sbUpsert kan kun én række). Blokken lægges først af kalderen.
 async function _pkSettings(rows) {
   if (!rows.length) return;
@@ -108,7 +131,7 @@ function _pkPlaceringer(grupper, pulje, hit) {
 function _pkIndsaet(grupper, pulje, placeringer, refMap) {
   const G = grupper ? _pkKlon(grupper) : null, P = pulje ? _pkKlon(pulje) : null;
   const map = refMap || (r => r);
-  const findes = id => (P || []).some(it => it.id === id) || (G || []).some(g => (g.items || []).some(it => it.id === id));
+  const findes = id => (P || []).some(it => it && it.id === id) || (G || []).some(g => g && (g.items || []).some(it => it && it.id === id));
   let gAendret = false, pAendret = false;
   const staar = new Set(), vores = new Set();
   (placeringer || []).forEach(pl => {
@@ -117,15 +140,15 @@ function _pkIndsaet(grupper, pulje, placeringer, refMap) {
     if (findes(item.id)) { staar.add(item.ref); return; }
     let liste = null, iGruppe = false;
     if (pl.liste === 'gruppe' && G) {
-      const g = G.find(x => x.id === pl.grpId);
+      const g = G.find(x => x && x.id === pl.grpId);
       if (g) { if (!Array.isArray(g.items)) g.items = []; liste = g.items; iGruppe = true; }
     }
     const flyttet = !liste && pl.liste === 'gruppe';    // gruppen er væk → nederst i GRAFIKKER (dens plads gælder ikke her)
     if (!liste) liste = P;
     if (!liste) return;
     let pos = flyttet ? liste.length : -1;
-    if (pos < 0 && pl.foer) { const i = liste.findIndex(it => it.id === pl.foer); if (i >= 0) pos = i + 1; }
-    if (pos < 0 && pl.efter) { const i = liste.findIndex(it => it.id === pl.efter); if (i >= 0) pos = i; }
+    if (pos < 0 && pl.foer) { const i = liste.findIndex(it => it && it.id === pl.foer); if (i >= 0) pos = i + 1; }
+    if (pos < 0 && pl.efter) { const i = liste.findIndex(it => it && it.id === pl.efter); if (i >= 0) pos = i; }
     if (pos < 0) pos = Math.min(pl.index || 0, liste.length);
     liste.splice(pos, 0, item);
     if (iGruppe) gAendret = true; else pAendret = true;
@@ -133,7 +156,7 @@ function _pkIndsaet(grupper, pulje, placeringer, refMap) {
   });
   if (P) {
     const n = P.length;
-    for (let i = P.length - 1; i >= 0; i--) if (staar.has(P[i].ref) && !vores.has(P[i].id)) P.splice(i, 1);
+    for (let i = P.length - 1; i >= 0; i--) if (P[i] && staar.has(P[i].ref) && !vores.has(P[i].id)) P.splice(i, 1);
     if (P.length !== n) pAendret = true;
   }
   return { grupper: G, pulje: P, gAendret, pAendret };
@@ -386,14 +409,25 @@ async function _pkGendan(id, fane, valg) {
   if (_pk.travl) return;
   _pk.travl = true;
   try {
+    const kopi = (_pk.rows[fane] || []).find(r => r.id === id) || null;   // listens kopi af rækken
     let row;
-    try { row = await _pkTag(id); } catch (e) { console.error('[papirkurv]', e); toast('Kunne ikke gendanne', 'err'); return; }
+    try { row = await _pkTag(id); }
+    catch (e) {
+      // Uvist, om serveren nåede at tage rækken (svaret kom ikke frem): læg listens kopi tilbage. Findes rækken stadig,
+      // afviser databasen dobbelten (409 = intet sker); ellers er den tilbage i papirkurven.
+      console.error('[papirkurv]', e);
+      if (kopi) { _pk.tabt.push(kopi); _pkPlanlaegTilbage(); }
+      toast('Kunne ikke gendanne', 'err'); return;
+    }
     if (!row) { toast('Allerede gendannet', 'ok'); return; }
     try { toast(await _PK_GENDAN[row.type](row, valg), 'ok'); }
     catch (e) {
       console.error('[papirkurv] gendannelse fejlede:', e);
       if (await _pkTilbage(row)) toast('Kunne ikke gendanne — ligger stadig i papirkurven', 'err');
-      else { _pk.tabt.push(row); toast('Kunne ikke gendanne — prøv igen, når forbindelsen er tilbage', 'err'); }
+      else {
+        _pk.tabt.push(row); _pkPlanlaegTilbage();   // gemmes i browseren og lægges tilbage, når forbindelsen er der
+        toast('Kunne ikke gendanne — prøv igen, når forbindelsen er tilbage', 'err');
+      }
     }
   } finally {
     _pk.travl = false;
@@ -453,6 +487,9 @@ function _pkBind(container, fane) {
   container.addEventListener('click', e => {
     const t = e.target && e.target.closest ? e.target.closest('[data-pk-knap],[data-pk-gendan],[data-pk-valg],[data-pk-vis]') : null;
     if (!t) return;
+    // Slip fokus: INFO-realtime springer opdateringer over, mens fokus står i #infoList (antaget "man skriver") — en
+    // knap, der beholdt fokus efter klik (Chrome/Edge), ville ellers stoppe andres ændringer i at blive vist.
+    if (typeof t.blur === 'function') t.blur();
     if (t.dataset.pkKnap) _pkToggle(fane);
     else if (t.dataset.pkGendan) _pkKlikGendan(t.dataset.pkGendan, fane);
     else if (t.dataset.pkVis) { const id = t.dataset.pkVis; if (_pk.vis.has(id)) _pk.vis.delete(id); else _pk.vis.add(id); _pkRender(fane); }
