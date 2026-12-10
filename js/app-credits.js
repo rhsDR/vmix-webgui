@@ -261,6 +261,7 @@ function renderCredits() {
     <input class="form-input credits-tid-input" id="creditsTid" value="${esc(_crTidDraft != null ? _crTidDraft : _crFmt(_crClampSek(creditsData.speed)))}" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="m:ss" title="Samlet tid fra IN, til slut-logoet er væk — fx 0:30, 1:05 eller 45 (sek). 0:10 til 10:00. Enter gemmer, Esc fortryder.">
     <button class="btn btn-save" id="saveSpeedBtn">GEM</button>
     <button class="btn btn-cancel" id="previewBtn" style="margin-left:auto;">▶ PREVIEW</button>
+    ${typeof _pkKnapHTML === 'function' ? _pkKnapHTML('credit') : ''}
     <div class="credits-tid-info" id="creditsTidInfo"></div>` : `
     <span class="credits-speed-label">Hastighed</span>
     <input type="range" class="speed-slider" id="speedSlider" min="10" max="30" step="1" value="${creditsData.speed}">
@@ -269,6 +270,10 @@ function renderCredits() {
     <button class="btn btn-cancel" id="previewBtn" style="margin-left:auto;">▶ PREVIEW</button>
     <span class="credits-live-badge" id="creditsTriggerBadge"><span class="credits-live-dot"></span>LIVE</span>${_crUrlBox}`;
   container.appendChild(speedBar);
+  if (_crIsTv && typeof _pkListeHTML === 'function') {   // papirkurven (kun TV): listen under bjælken
+    container.insertAdjacentHTML('beforeend', _pkListeHTML('credit'));
+    _pkBind(container, 'credit');
+  }
   updateCreditsSendBtn();
   if (_crIsTv) _crWireTidBar(speedBar);
   else {
@@ -530,6 +535,9 @@ async function saveCreditItem(item, keepOpen) {
 }
 
 async function deleteCreditItem(item) {
+  // TV: kortet lægges i papirkurven FØR det fjernes (så "slet alligevel? Nej" ikke har ændret noget). Kampdag: uændret.
+  if (typeof projektType !== 'undefined' && projektType === 'tv' && typeof _pkLaegCredit === 'function'
+      && !(await _pkLaegCredit(item))) return;
   creditsData.items = creditsData.items.filter(i => i !== item);
   renderCredits();
   if (!item.isNew) {

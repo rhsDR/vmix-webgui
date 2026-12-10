@@ -41,11 +41,15 @@ function rerenderSub(i) {
 // Nulstil ALLE subs + vMix Calls (navn/titel/side). Bulk-PATCH pr. tabel (uden slot-filter = alle rækker
 // for projektet). vMix Call-links (kampdag-synkede) bevares. Realtime-UPDATE synker andre åbne paneler.
 async function clearAllSubs() {
-  if (!confirm('Ryd ALLE subs og vMix Calls?\n\nNavn, titel og side nulstilles for alle. Dette kan ikke fortrydes.')) return;
+  const isTv = (typeof projektType !== 'undefined' && projektType === 'tv');
+  // TV: det ryddede lægges i papirkurven FØR rydningen. Kampdag: tekst og logik uændret.
+  if (isTv) {
+    if (!confirm('Ryd ALLE subs og vMix Call-links?\n\nDe lægges i papirkurven i 7 dage.')) return;
+    if (typeof _pkLaegSubsAlle === 'function' && !(await _pkLaegSubsAlle())) return;
+  } else if (!confirm('Ryd ALLE subs og vMix Calls?\n\nNavn, titel og side nulstilles for alle. Dette kan ikke fortrydes.')) return;
   // TV-projekter har INGEN kampdag-tilknytning → ryd også vMix Call-linkene. De ligger i TV's egne nøgler
   // (tv_vmc_N, _tvVmcClearAll) — vmix_calls røres ikke i TV. (Kun kampdag beholder link'et, da det dér er synket til
   // kampens vMix Call.)
-  const isTv = (typeof projektType !== 'undefined' && projektType === 'tv');
   const vmcBody = { navn: '', titel: '', side: 'venstre' };   // kun Kampdag (uændret)
   // TV: "Som skrevet" nulstilles også (tom plads = VERSALER igen). Kampdag: body uændret.
   const subBody = isTv ? { navn: '', titel: '', side: 'venstre', navn_fri: false, titel_fri: false } : { navn: '', titel: '', side: 'venstre' };
@@ -402,8 +406,14 @@ async function _tvDeleteSub(slot) {
   const s = subs[slot - 1];
   const hasData = s && ((s.navn || '').trim() || (s.titel || '').trim());
   if (hasData && !confirm('Slet sub ' + slot + '?')) return;
+  // Papirkurven får en udfyldt sub FØR den slettes (tom sub: intet at gendanne). Kan den ikke nås, og brugeren
+  // fortryder, sker intet.
+  if (hasData && typeof _pkLaegSub === 'function' && !(await _pkLaegSub(slot, s))) return;
   tvSubs = tvSubs.filter(n => n !== slot);
-  if (s) { s.navn = ''; s.titel = ''; s.side = 'venstre'; s.navn_fri = false; s.titel_fri = false; s.editMode = false; if (s.buf) { s.buf.navn = ''; s.buf.titel = ''; } }
+  // Det AKTUELLE objekt ryddes (realtime kan have erstattet det, mens papirkurven blev skrevet) — ellers kunne en ny
+  // sub på samme plads åbne med den gamle tekst.
+  const sNu = subs[slot - 1];
+  if (sNu) { sNu.navn = ''; sNu.titel = ''; sNu.side = 'venstre'; sNu.navn_fri = false; sNu.titel_fri = false; sNu.editMode = false; if (sNu.buf) { sNu.buf.navn = ''; sNu.buf.titel = ''; } }
   await saveTvSubs();
   try { await sbDelete('subs?projekt_id=eq.' + aktivProjektId + '&slot=eq.' + slot); } catch {}
   renderSubsTV();
@@ -414,12 +424,15 @@ function renderSubsTV() {
   if (!container) return;
   container.innerHTML = '';
 
-  // Top-bar: Ryd alt (genbruger clearAllSubs — den håndterer allerede TV korrekt)
+  // Top-bar: Papirkurv + Ryd alt (genbruger clearAllSubs — den håndterer allerede TV korrekt)
+  const _pkOk = typeof _pkKnapHTML === 'function';
   const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;justify-content:flex-end;margin-bottom:14px;';
-  bar.innerHTML = '<button class="btn" id="subsClearAll" style="background:#2a1010;border:1px solid #4a2020;color:#ef4444;">✕ Ryd alt</button>';
+  bar.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;margin-bottom:14px;';
+  bar.innerHTML = (_pkOk ? _pkKnapHTML('subs') : '')
+    + '<button class="btn" id="subsClearAll" style="background:#2a1010;border:1px solid #4a2020;color:#ef4444;">✕ Ryd alt</button>';
   bar.querySelector('#subsClearAll').addEventListener('click', clearAllSubs);
   container.appendChild(bar);
+  if (_pkOk) { container.insertAdjacentHTML('beforeend', _pkListeHTML('subs')); _pkBind(container, 'subs'); }
 
   const grid = document.createElement('div');
   grid.className = 'subs-tv';

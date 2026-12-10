@@ -158,7 +158,7 @@
     <li>Skriv navn + titel. <b>Klik</b> på en række for at markere den (orange kant). Vil du rette en eksisterende sub, så <b>dobbeltklik</b> på rækken.</li>
     <li>Vælg side i <b>dropdown-menuen</b> ved siden af felterne (<b>Venstre side</b> / <b>Højre side</b>) — grafikken spejlvendes til den side, men teksten forbliver læsbar. Rækken viser bagefter den valgte side som VENSTRE eller HØJRE.</li>
     <li>Navnet får automatisk stort forbogstav i hvert ord; <b>titlen gemmes præcis som du skriver den</b>. På skærmen vises begge med <b>VERSALER</b> — sæt flueben i <b>"Som skrevet"</b> under Navn eller Titel for at vise netop det felt som skrevet (fx med små bogstaver).</li>
-    <li>Tryk <b>GEM</b> — feltet bliver stående åbent, så du kan rette videre. <b>Dobbeltklik</b> på rækken igen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>RYD</b> tømmer felterne og fjerner fluebenene "Som skrevet". <b>🗑</b> ud for en række fjerner den sub-plads igen.</li>
+    <li>Tryk <b>GEM</b> — feltet bliver stående åbent, så du kan rette videre. <b>Dobbeltklik</b> på rækken igen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>RYD</b> tømmer felterne og fjerner fluebenene "Som skrevet". <b>🗑</b> ud for en række fjerner den sub-plads igen — en udfyldt sub lægges i <a href="#papirkurv">papirkurven</a>.</li>
     <li>Fejler gemmet (fx ved netudfald), får du en rød besked, og feltet bliver stående åbent med det, du har skrevet — tryk <b>GEM</b> eller dobbeltklik igen for at prøve igen. Det gælder alle rettefelter (SUBS, INFO, TICKER, CREDITS og AFVIKLING).</li>
   </ol>
   <div class="box tip">Side-valget (venstre/højre) opdateres også live hos andre operatører og på overlayet — ingen genindlæsning nødvendig.</div>
@@ -177,7 +177,16 @@
 
   <h3>Ryd alt</h3>
   <p>Knappen <b>Ryd alt</b> øverst i SUBS-fanen nulstiller <b>alle</b> subs (navn, titel, side og "Som skrevet") <b>og</b> alle vMix Call-links i projektet på én gang.</p>
-  <div class="box warn"><b>Ryd alt</b> kan ikke fortrydes. Den rører kun det aktuelle projekt — andre projekter påvirkes ikke.</div>
+  <div class="box warn">I TV-projekter lægges det ryddede i <b>papirkurven</b> i 7 dage (se nedenfor). I Kampdag kan <b>Ryd alt</b> ikke fortrydes. Den rører kun det aktuelle projekt — andre projekter påvirkes ikke.</div>
+
+  <h3 id="papirkurv">Papirkurven (TV)</h3>
+  <p>I TV-projekter lægges det, du sletter i SUBS, INFO og CREDITS, i <b>papirkurven</b> i 7 dage — fælles for alle operatører. Tryk <b>🗑 Papirkurv ▾</b> øverst i fanen for at se de slettede blokke, og tryk <b>↺ Gendan</b>.</p>
+  <ul>
+    <li>Subs og info-bokse kommer tilbage på deres pladser i <b>AFVIKLING</b> (også i grupperne).</li>
+    <li>En sub kommer tilbage på sin gamle plads. Er pladsen taget af en anden sub, kommer den på første ledige plads, og beskeden siger hvilken.</li>
+    <li>Info-bokse har numre efter deres plads i listen. Er listen ændret, siden boksen blev slettet, vælger du <b>gamle plads</b> (boksene efter rykker ét ned) eller <b>sidst i listen</b> (ingen andre skifter nummer).</li>
+    <li><b>Ryd alt</b> gendanner kun de subs og vMix Call-links, der stadig er tomme.</li>
+  </ul>
 </section>
 
 <section id="info">
@@ -191,8 +200,8 @@
   <p>På skærmen vises overskrift og indhold med <b>VERSALER</b>. Sæt flueben i <b>"Som skrevet"</b> ved Overskrift eller Indhold for at vise netop det felt præcis som skrevet (Indhold gælder alle sider). <b>RYD</b> tømmer boksen og fjerner fluebenene.</p>
   <div class="box tip">Linjeskift i teksten respekteres. Vil du have alt på én linje, så lad være med at trykke <kbd>Enter</kbd> midt i. Retter du teksten mens boksen er på skærmen, opdateres den live.</div>
   <ul>
-    <li><b>🗑</b> på en boks fjerner den enkelte boks.</li>
-    <li><b>✕ Slet alle</b> øverst fjerner alle info-bokse i projektet (kan ikke fortrydes).</li>
+    <li><b>🗑</b> på en boks fjerner den enkelte boks — den lægges i <a href="#papirkurv">papirkurven</a>.</li>
+    <li><b>✕ Slet alle</b> øverst fjerner alle info-bokse i projektet — de lægges også i papirkurven.</li>
   </ul>
   <h3>Flere sider (lang tekst)</h3>
   <p>Er der mere tekst end der kan være på én skærm, så klik <b>＋ Tilføj side</b> inde i boksen (op til 5 sider). Hver side er sit eget 3-linjers felt med egen tegntæller.</p>
@@ -221,7 +230,7 @@
     <li>Credits skrives i <b>tre kolonner</b>. Sektionerne tages i rækkefølge (nummer for nummer, venstre kolonne før højre), og hver kolonne tager den næste, så snart den selv er færdig. Alle tre skriver til det sidste og slettes samtidig.</li>
     <li>Har en sektion <b>mere end 5 navne</b>, skiftes navnene ud <b>én linje ad gangen fra toppen</b>, mens overskriften bliver stående. Listen ryddes først efter de sidste navne.</li>
     <li><b>Samlet tid:</b> skriv tiden i feltet — fx <b>0:30</b>, <b>1:05</b> eller <b>45</b> (sek) — og tryk <b>GEM</b> (eller Enter). Sekunderne skrives med to cifre (1:05, ikke 1:5). Rullet varer <b>præcis</b> den tid fra IN, til slut-logoet er væk (0:10–10:00); er tiden kort, skrives navnene hurtigere. Står der <b>Ikke gemt</b> under feltet, gælder den gamle tid stadig. <kbd>Esc</kbd> fortryder det skrevne. Retter du tiden, mens credits kører, gælder den nye tid fra næste IN — rullet på skærmen (og nedtællingen) beholder sin tid.</li>
-    <li><b>Klik</b> på et kort markerer det. <b>Dobbeltklik</b> åbner det, så du kan rette titel og navne — dobbeltklik igen lukker og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>GEM</b> gemmer og lader kortet stå åbent; <b>RYD</b> tømmer felterne; <b>🗑</b> sletter kortet. Et nyt kort, du lukker uden at skrive noget i, forsvinder igen. Kortene flyttes ved at trække dem — dog ikke, mens et kort er åbent for rettelse.</li>
+    <li><b>Klik</b> på et kort markerer det. <b>Dobbeltklik</b> åbner det, så du kan rette titel og navne — dobbeltklik igen lukker og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>GEM</b> gemmer og lader kortet stå åbent; <b>RYD</b> tømmer felterne; <b>🗑</b> sletter kortet (i TV lægges det i <a href="#papirkurv">papirkurven</a>). Et nyt kort, du lukker uden at skrive noget i, forsvinder igen. Kortene flyttes ved at trække dem — dog ikke, mens et kort er åbent for rettelse.</li>
   </ul>
   <p>Sæt den i gang i <b>AFVIKLING</b>. Credit-rækken viser den samlede tid, og mens credits kører, <b>tæller den ned</b> til 0:00 (orange de sidste 10 sek) — så du kan time afslutningen. Nedtællingen ses i alle paneler, også når credits er sat i gang fra en makro eller Companion, og den kan også vises på en <a href="#companion">Companion-knap</a>. Du kan trykke <b>credit på igen</b> for at rulle forfra — uden at tage den af (<span class="btn out">&lt; OUT</span>) først.</p>
 </section>

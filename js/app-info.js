@@ -74,15 +74,19 @@ async function saveInfoBokse(okMsg) {
       }
     } catch {}
   }
-  // Serialisér KUN de persistente felter — editMode (og øvrige transiente) må IKKE gemmes i DB.
-  const _clean = infoBokse.map(b => ({
+  await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'info_bokse', value: JSON.stringify(infoBokse.map(_infoClean)) });
+  _infoDirty.clear(); _infoDeleted.clear();
+  if (okMsg) toast(okMsg, 'ok');
+}
+
+// Serialisér KUN de persistente felter — editMode (og øvrige transiente) må IKKE gemmes i DB.
+// (Bruges også af papirkurven, så en gendannet boks har præcis samme felter.)
+function _infoClean(b) {
+  return {
     id: b.id, overskrift: b.overskrift || '', indhold: b.indhold || '',
     overskrift_fri: !!b.overskrift_fri, indhold_fri: !!b.indhold_fri,   // "Som skrevet" (ellers VERSALER)
     sider: (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''], output: b.output || 'hoved'
-  }));
-  await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'info_bokse', value: JSON.stringify(_clean) });
-  _infoDirty.clear(); _infoDeleted.clear();
-  if (okMsg) toast(okMsg, 'ok');
+  };
 }
 
 // ── INFO-fanen (kun tekst — INGEN output her) ──
@@ -201,12 +205,17 @@ function renderInfo() {
   const list = document.getElementById('infoList');
   if (!list) return;
   const cards = infoBokse.map(_infoBoxCard).join('');
+  // Papirkurven (kun TV) står altid yderst til højre — også når der ingen bokse er (så "Slet alle" kan gendannes).
+  const _pkOk = typeof _pkKnapHTML === 'function';
   list.innerHTML = `
     <div class="credits-speed-bar">
       <button class="btn btn-save" id="infoAdd">＋ Tilføj info-boks</button>
       ${infoBokse.length ? '<button class="btn" id="infoDelAll" style="background:#2a1010;border:1px solid #4a2020;color:#ef4444;margin-left:auto;">✕ Slet alle</button>' : ''}
+      ${_pkOk ? _pkKnapHTML('info', infoBokse.length ? '' : 'margin-left:auto;') : ''}
     </div>
+    ${_pkOk ? _pkListeHTML('info') : ''}
     <div id="infoCards" style="margin-top:14px;">${cards || '<div style="color:#a5a5a5;font-size:13px;padding:12px 0;">Ingen info-bokse endnu. Klik “＋ Tilføj info-boks”.</div>'}</div>`;
+  if (_pkOk) _pkBind(list, 'info');
 
   list.querySelector('#infoAdd').addEventListener('click', addInfoBox);
   list.querySelector('#infoDelAll')?.addEventListener('click', deleteAllInfoBokse);
@@ -238,6 +247,8 @@ function renderInfo() {
     if (!box.editMode) {
       card.querySelector('[data-act="del"]').addEventListener('click', async () => {
         if (!confirm('Slet denne info-boks?')) return;
+        // Papirkurven (TV) får boksen FØR den slettes; kan den ikke nås, og brugeren fortryder, sker intet.
+        if (typeof _pkLaegInfo === 'function' && !(await _pkLaegInfo(box))) return;
         _infoDeleted.add(id); _infoDirty.delete(id);
         infoBokse = infoBokse.filter(b => b.id !== id);
         try { await saveInfoBokse('Slettet'); } catch { toast('Fejl ved slet', 'err'); }
@@ -289,7 +300,9 @@ function renderInfo() {
 
 async function deleteAllInfoBokse() {
   if (!infoBokse.length) return;
-  if (!confirm('Slet ALLE ' + infoBokse.length + ' info-bokse i dette projekt? Dette kan ikke fortrydes.')) return;
+  // INFO findes kun i TV-projekter, så teksten nævner papirkurven.
+  if (!confirm('Slet ALLE ' + infoBokse.length + ' info-bokse i dette projekt? De lægges i papirkurven i 7 dage.')) return;
+  if (typeof _pkLaegInfoAlle === 'function' && !(await _pkLaegInfoAlle())) return;
   infoBokse.forEach(b => { _infoDeleted.add(b.id); _infoDirty.delete(b.id); });
   infoBokse = [];
   try { await saveInfoBokse('Alle info-bokse slettet'); } catch { toast('Fejl ved slet', 'err'); }

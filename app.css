@@ -1373,6 +1373,24 @@
     .credits-tid-info { flex-basis: 100%; font-size: 15px; line-height: 1.5; color: #bbb; }
     .credits-tid-info:empty { display: none; }   /* kun "Ikke gemt" står her — ellers ingen tom linje */
     .credits-tid-warn { color: var(--orange); font-weight: 700; }
+    /* ── Papirkurv (kun TV: CREDITS, INFO, SUBS) — liste under knappen, slettede blokke vist nedtonet ── */
+    .pk-liste { margin: 0 0 22px; padding: 14px 16px; background: #141414; border: 1px solid var(--card-border); border-radius: 8px; }
+    .pk-hoved { margin-bottom: 10px; font-size: 15px; }
+    .pk-tom { font-size: 15px; color: #bbb; }
+    .pk-post { padding: 12px 0; border-top: 1px solid #222; }
+    .pk-hoved + .pk-post { border-top: none; padding-top: 0; }
+    .pk-dim { opacity: .55; }
+    .pk-kort .credit-card, .pk-kort .sub-row, .pk-kort .ticker-block { margin-bottom: 6px; box-shadow: none; }
+    .pk-kort .sub-row { min-height: 0; }
+    .pk-info { padding: 10px 16px; display: flex; flex-direction: column; gap: 4px; }
+    .pk-info-titel { font-size: 16px; font-weight: 700; color: #f3f3f3; }
+    .pk-info-tekst { font-size: 15px; color: #e2e2e2; }
+    .pk-samlet { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 700; color: #e2e2e2; margin-bottom: 6px; }
+    .pk-link { font-size: 14px; color: #bbb; margin: 2px 0 2px 16px; word-break: break-all; }
+    .pk-meta { display: flex; align-items: center; gap: 12px; font-size: 14px; color: #bbb; }
+    .pk-meta .btn { margin-left: auto; }
+    .pk-valg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .pk-valg .btn-reset { margin-left: 0; }
     .credits-cols {
       display: grid;
       grid-template-columns: 1fr 1fr;

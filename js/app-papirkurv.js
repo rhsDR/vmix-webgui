@@ -1,0 +1,502 @@
+// ── PAPIRKURV (KUN TV) ────────────────────────────────────────────────────────────────────────────
+// Slettede blokke i CREDITS, INFO og SUBS lægges i tabellen papirkurv (de seneste 7 dage, fælles for alle operatører)
+// og kan gendannes — subs og info-bokse tilbage på deres pladser i AFVIKLING. Kampdag har ingen papirkurv: alle
+// indgange er TV-gated (_pkTv), og Kampdags sletninger er uændrede.
+// Tabellen har ingen anon-adgang → al trafik til den går med login (_pkFetch). sbGet læser som anon og kan IKKE bruges.
+// Ingen realtime og ingen polling: listen hentes kun, når den åbnes, og efter Gendan.
+
+const PK_DAGE = 7;
+const PK_TYPER = { credit: ['credit'], info: ['info', 'info_alle'], subs: ['sub', 'subs_alle'] };
+// UI-tilstand pr. fane (overlever gentegning af fanen): åben/lukket, hentede rækker, fejl, udfoldede "vis",
+// og et åbent placeringsvalg for info ({ id, fane, type, ... }).
+const _pk = { aaben: {}, rows: {}, fejl: {}, vis: new Set(), valg: null, travl: false };
+
+function _pkTv() { return typeof projektType !== 'undefined' && projektType === 'tv'; }
+function _pkGraense() { return new Date(Date.now() - PK_DAGE * 864e5).toISOString(); }
+function _pkFaneFor(type) { return type === 'credit' ? 'credit' : (type === 'info' || type === 'info_alle') ? 'info' : 'subs'; }
+const _pkKlon = x => JSON.parse(JSON.stringify(x));
+
+// ── Netværk ──────────────────────────────────────────────────────────────────────────────────────
+async function _pkFetch(path, opts) {
+  opts = opts || {};
+  const method = opts.method || 'GET';
+  const res = await fetch(SB_URL + '/rest/v1/' + path, { method, headers: await sbWriteHeaders(opts.headers || {}), body: opts.body });
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + method + ' ' + path.split('?')[0]);
+  const txt = await res.text().catch(() => '');
+  return txt ? JSON.parse(txt) : null;
+}
+async function _pkMig() { try { const s = await getSession(); return (s && s.user && s.user.email) || ''; } catch { return ''; } }
+
+// Læg i papirkurven. Kaldes FØR selve sletningen. false = papirkurven kunne ikke nås, og brugeren valgte ikke at slette.
+async function _pkLaeg(type, titel, data) {
+  try {
+    await _pkFetch('papirkurv', { method: 'POST', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ projekt_id: aktivProjektId, type, titel: titel || '', data, slettet_af: await _pkMig() }) });
+    const fane = _pkFaneFor(type);
+    if (_pk.aaben[fane]) _pkHent(fane);   // listen står åben → vis den nye post (ellers ingen trafik)
+    return true;
+  } catch (e) {
+    console.error('[papirkurv] kunne ikke lægge i papirkurven:', e);
+    return confirm('Papirkurven kan ikke nås — slet alligevel (kan ikke fortrydes)?');
+  }
+}
+// Tag rækken ud af papirkurven (DELETE med svar). null = en anden har allerede gendannet den.
+async function _pkTag(id) {
+  const rows = await _pkFetch('papirkurv?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+  return (Array.isArray(rows) && rows[0]) || null;
+}
+async function _pkTilbage(row) {
+  try { await _pkFetch('papirkurv', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) }); return true; }
+  catch (e) { console.error('[papirkurv] kunne ikke lægge rækken tilbage:', e); return false; }
+}
+// Flere settings-nøgler i ÉT bulk-upsert (sbUpsert kan kun én række). Blokken lægges først af kalderen.
+async function _pkSettings(rows) {
+  if (!rows.length) return;
+  await _pkFetch('settings', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify(rows.map(r => ({ projekt_id: aktivProjektId, key: r.key, value: r.value }))) });
+}
+function _pkSt(keys) { return sbGet('settings?select=key,value&key=in.(' + keys.join(',') + ')&projekt_id=eq.' + aktivProjektId); }
+
+// Projektets sub-grafikker (trigger_key). customGrafik er kun hentet, hvis AFVIKLING/GRAFIK SETUP har været åben.
+async function _pkSubTrigs() {
+  if (typeof _afvSrcOk !== 'undefined' && _afvSrcOk.grafik && typeof customGrafik !== 'undefined')
+    return customGrafik.filter(g => g.kategori === 'sub').map(g => g.trigger_key);
+  try { return (await sbGet('projekt_grafik?projekt_id=eq.' + aktivProjektId + '&kategori=eq.sub&select=trigger_key')).map(g => g.trigger_key); }
+  catch { return []; }
+}
+
+// ── Afviklingens placeringer ─────────────────────────────────────────────────────────────────────
+// Afviklingen fra databasen. null = nøglen findes ikke (afviklingen aldrig åbnet) → den skrives ikke.
+function _pkAfv(st) {
+  const hent = key => {
+    const r = (st || []).find(x => x.key === key); if (!r) return null;
+    try { const v = JSON.parse(r.value || '[]'); return Array.isArray(v) ? v : null; } catch { return null; }
+  };
+  const pulje = hent('afvikling_pulje');
+  return { grupper: hent('afvikling_grupper'), pulje: pulje ? pulje.filter(it => it && it.ref) : null };
+}
+// Hver forekomst af blokkens ref'er: liste, gruppe, plads, item og naboernes item-id (foer/efter).
+function _pkPlaceringer(grupper, pulje, hit) {
+  const ud = [];
+  const tag = (liste, grpId, items) => (items || []).forEach((it, i) => {
+    if (!it || !hit(String(it.ref || ''))) return;
+    ud.push({ liste, grpId, index: i, item: _pkKlon(it),
+      foer: i > 0 && items[i - 1] ? items[i - 1].id : null, efter: items[i + 1] ? items[i + 1].id : null });
+  });
+  (grupper || []).forEach(g => tag('gruppe', g.id, g.items));
+  tag('pulje', null, pulje);
+  return ud;
+}
+// Sæt placeringerne ind igen (ren funktion). Efter foer, ellers før efter, ellers på index. Gruppen væk → GRAFIKKER.
+// Et item-id, der findes, springes over. Kopier af ref'en i GRAFIKKER med fremmed id (lagt der automatisk, mens blokken
+// var væk) fjernes — kun når mindst én af vores placeringer står, så den eneste forekomst aldrig forsvinder.
+function _pkIndsaet(grupper, pulje, placeringer, refMap) {
+  const G = grupper ? _pkKlon(grupper) : null, P = pulje ? _pkKlon(pulje) : null;
+  const map = refMap || (r => r);
+  const findes = id => (P || []).some(it => it.id === id) || (G || []).some(g => (g.items || []).some(it => it.id === id));
+  let gAendret = false, pAendret = false;
+  const staar = new Set(), vores = new Set();
+  (placeringer || []).forEach(pl => {
+    const item = Object.assign({}, pl.item, { ref: map(String(pl.item.ref)) });
+    vores.add(item.id);
+    if (findes(item.id)) { staar.add(item.ref); return; }
+    let liste = null, iGruppe = false;
+    if (pl.liste === 'gruppe' && G) {
+      const g = G.find(x => x.id === pl.grpId);
+      if (g) { if (!Array.isArray(g.items)) g.items = []; liste = g.items; iGruppe = true; }
+    }
+    const flyttet = !liste && pl.liste === 'gruppe';    // gruppen er væk → nederst i GRAFIKKER (dens plads gælder ikke her)
+    if (!liste) liste = P;
+    if (!liste) return;
+    let pos = flyttet ? liste.length : -1;
+    if (pos < 0 && pl.foer) { const i = liste.findIndex(it => it.id === pl.foer); if (i >= 0) pos = i + 1; }
+    if (pos < 0 && pl.efter) { const i = liste.findIndex(it => it.id === pl.efter); if (i >= 0) pos = i; }
+    if (pos < 0) pos = Math.min(pl.index || 0, liste.length);
+    liste.splice(pos, 0, item);
+    if (iGruppe) gAendret = true; else pAendret = true;
+    staar.add(item.ref);
+  });
+  if (P) {
+    const n = P.length;
+    for (let i = P.length - 1; i >= 0; i--) if (staar.has(P[i].ref) && !vores.has(P[i].id)) P.splice(i, 1);
+    if (P.length !== n) pAendret = true;
+  }
+  return { grupper: G, pulje: P, gAendret, pAendret };
+}
+function _pkAfvRaekker(res) {
+  const r = [];
+  if (res.gAendret && res.grupper) r.push({ key: 'afvikling_grupper', value: JSON.stringify(res.grupper) });
+  if (res.pAendret && res.pulje) r.push({ key: 'afvikling_pulje', value: JSON.stringify(res.pulje) });
+  return r;
+}
+// Panelets egen afvikling følger det skrevne (ellers kunne et senere gem fra hukommelsen skrive det gamle tilbage).
+function _pkAfvLokalt(res) {
+  if (typeof _afvSrcOk === 'undefined' || !_afvSrcOk.grupper) return;   // ikke hentet → hentes ved faneskift
+  if (res.gAendret && res.grupper) afviklingGrupper = res.grupper;
+  if (res.pAendret && res.pulje) afviklingPulje = res.pulje.map(it => ({ id: it.id || crypto.randomUUID(), ref: it.ref, mode: it.mode || '' }));
+  if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
+}
+const _pkSlotAf = ref => ref.slice(ref.lastIndexOf(':') + 1);
+
+// ── Sletning: læg i papirkurven (kaldes FØR sletningen; false = brugeren fortrød) ─────────────────────
+async function _pkLaegCredit(item) {
+  if (!_pkTv() || item.isNew) return true;
+  if (!(item.titel || '').trim() && !(item.navne || '').trim()) return true;
+  const side = (creditsData.items || []).filter(i => i.side === item.side && !i.isNew).sort((a, b) => a.orden - b.orden);
+  const i = side.indexOf(item);
+  return _pkLaeg('credit', item.titel || '', { side: item.side, orden: item.orden, titel: item.titel || '', navne: item.navne || '',
+    foer: i > 0 ? side[i - 1].row : null, efter: i >= 0 && side[i + 1] ? side[i + 1].row : null });
+}
+function _pkInfoFyldt(b) {
+  return !!(b && ((b.overskrift || '').trim() || (b.indhold || '').trim() || (Array.isArray(b.sider) && b.sider.some(x => (x || '').trim()))));
+}
+async function _pkLaegInfo(box) {
+  if (!_pkTv() || !_pkInfoFyldt(box)) return true;
+  let orden = (infoBokse || []).map(b => b.id), placeringer = [];
+  try {
+    const st = await _pkSt(['info_bokse', 'afvikling_grupper', 'afvikling_pulje']);
+    const remote = _pkInfoListe(st);
+    if (remote.some(b => b.id === box.id)) orden = remote.map(b => b.id);   // numrene følger databasens rækkefølge
+    const { grupper, pulje } = _pkAfv(st);
+    placeringer = _pkPlaceringer(grupper, pulje, ref => _pkSlotAf(ref) === String(box.id));
+  } catch (e) { console.warn('[papirkurv] afvikling/rækkefølge ikke hentet — boksen gemmes uden placeringer', e); }
+  return _pkLaeg('info', box.overskrift || '', { box: _infoClean(box), orden, placeringer });
+}
+async function _pkLaegInfoAlle() {
+  if (!_pkTv()) return true;
+  const bokse = (infoBokse || []).filter(Boolean);
+  if (!bokse.length) return true;
+  const ids = new Set(bokse.map(b => String(b.id)));
+  let placeringer = [];
+  try {
+    const { grupper, pulje } = _pkAfv(await _pkSt(['afvikling_grupper', 'afvikling_pulje']));
+    placeringer = _pkPlaceringer(grupper, pulje, ref => ids.has(_pkSlotAf(ref)));
+  } catch (e) { console.warn('[papirkurv] afvikling ikke hentet — boksene gemmes uden placeringer', e); }
+  return _pkLaeg('info_alle', 'Slet alle · ' + bokse.length + ' info-bokse', { bokse: bokse.map(_infoClean), orden: bokse.map(b => b.id), placeringer });
+}
+async function _pkSubPlaceringer(slots) {
+  try {
+    const [st, trigs] = await Promise.all([_pkSt(['afvikling_grupper', 'afvikling_pulje']), _pkSubTrigs()]);
+    const refs = new Set(); slots.forEach(s => trigs.forEach(t => refs.add(t + ':' + s)));
+    const { grupper, pulje } = _pkAfv(st);
+    return _pkPlaceringer(grupper, pulje, ref => refs.has(ref));
+  } catch (e) { console.warn('[papirkurv] afvikling ikke hentet — gemmes uden placeringer', e); return []; }
+}
+const _pkSubData = s => ({ navn: s.navn || '', titel: s.titel || '', side: s.side || 'venstre', navn_fri: !!s.navn_fri, titel_fri: !!s.titel_fri });
+async function _pkLaegSub(slot, s) {
+  if (!_pkTv() || !s || !((s.navn || '').trim() || (s.titel || '').trim())) return true;
+  const d = Object.assign({ slot }, _pkSubData(s), { placeringer: await _pkSubPlaceringer([slot]) });
+  return _pkLaeg('sub', 'Sub ' + slot + (d.navn ? ' · ' + d.navn : ''), d);
+}
+async function _pkLaegSubsAlle() {
+  if (!_pkTv()) return true;
+  const aktive = new Set(typeof tvSubs !== 'undefined' ? tvSubs : []);
+  let kilde;
+  try { kilde = await sbGet('subs?projekt_id=eq.' + aktivProjektId + '&select=slot,navn,titel,side,navn_fri,titel_fri&order=slot.asc'); }
+  catch { kilde = subs.map((s, i) => Object.assign({ slot: i + 1 }, s)); }   // databasen kan ikke nås → det, panelet viser
+  const liste = (kilde || []).filter(r => aktive.has(r.slot) && ((r.navn || '').trim() || (r.titel || '').trim()))
+    .map(r => Object.assign({ slot: r.slot }, _pkSubData(r)));
+  const links = (typeof _tvVmcLink === 'function' ? [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ n: i + 1, link: _tvVmcLink(i) })) : []).filter(l => l.link);
+  if (!liste.length && !links.length) return true;
+  const placeringer = await _pkSubPlaceringer(liste.map(s => s.slot));
+  const titel = 'Ryd alt · ' + liste.length + ' subs' + (links.length ? ' + ' + links.length + ' vMix Call-links' : '');
+  return _pkLaeg('subs_alle', titel, { subs: liste, links, placeringer });
+}
+
+// ── Gendannelse ──────────────────────────────────────────────────────────────────────────────────
+function _pkInfoListe(st) {
+  const r = (st || []).find(x => x.key === 'info_bokse');
+  try { const v = r && r.value ? JSON.parse(r.value) : []; return Array.isArray(v) ? v.filter(b => b && b.id) : []; } catch { return []; }
+}
+// Den gamle plads: efter den boks, der lå før den (ellers før den, der lå efter; ellers samme index).
+function _pkGammelPos(remote, orden, id) {
+  const ids = remote.map(b => b.id), k = orden.indexOf(id);
+  for (let i = k - 1; i >= 0; i--) { const j = ids.indexOf(orden[i]); if (j >= 0) return j + 1; }
+  for (let i = k + 1; i < orden.length; i++) { const j = ids.indexOf(orden[i]); if (j >= 0) return j; }
+  return Math.min(Math.max(k, 0), ids.length);
+}
+const _pkSammeListe = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+// Skal brugeren vælge placering? null = nej (uændret liste / ingen nye bokse / findes allerede).
+async function _pkInfoValg(row) {
+  const d = row.data || {};
+  const remote = _pkInfoListe(await _pkSt(['info_bokse']));
+  if (row.type === 'info') {
+    if (remote.some(b => b.id === d.box.id)) return null;
+    if (_pkSammeListe(remote.map(b => b.id), (d.orden || []).filter(id => id !== d.box.id))) return null;
+    return { type: 'info', gammelNr: _pkGammelPos(remote, d.orden || [], d.box.id) + 1, sidstNr: remote.length + 1 };
+  }
+  const gamle = new Set(d.orden || []);
+  const nye = remote.filter(b => !gamle.has(b.id));
+  const mangler = (d.bokse || []).filter(b => !remote.some(r => r.id === b.id));
+  return (nye.length && mangler.length) ? { type: 'info_alle', nye: nye.length, antal: mangler.length } : null;
+}
+function _pkInfoLokalt(ny) {
+  infoBokse = _infoFletAabne(ny.map(b => Object.assign({}, b)));
+  if (typeof renderInfo === 'function' && document.getElementById('tab-info')?.classList.contains('active')) renderInfo();
+}
+async function _pkGendanInfo(row, valg) {
+  const d = row.data;
+  const st = await _pkSt(['info_bokse', 'afvikling_grupper', 'afvikling_pulje']);
+  const remote = _pkInfoListe(st);
+  let ny = null;
+  if (!remote.some(b => b.id === d.box.id)) {
+    const uaendret = _pkSammeListe(remote.map(b => b.id), (d.orden || []).filter(id => id !== d.box.id));
+    const pos = (uaendret || valg !== 'sidst') ? _pkGammelPos(remote, d.orden || [], d.box.id) : remote.length;
+    ny = remote.slice(); ny.splice(pos, 0, d.box);
+  }
+  const { grupper, pulje } = _pkAfv(st);
+  const afv = _pkIndsaet(grupper, pulje, d.placeringer, null);
+  await _pkSettings((ny ? [{ key: 'info_bokse', value: JSON.stringify(ny) }] : []).concat(_pkAfvRaekker(afv)));
+  if (ny) _pkInfoLokalt(ny);
+  _pkAfvLokalt(afv);
+  return ny ? 'Gendannet' : 'Findes allerede';
+}
+async function _pkGendanInfoAlle(row, valg) {
+  const d = row.data;
+  const st = await _pkSt(['info_bokse', 'afvikling_grupper', 'afvikling_pulje']);
+  const remote = _pkInfoListe(st);
+  const findes = new Set(remote.map(b => b.id));
+  const mangler = (d.bokse || []).filter(b => !findes.has(b.id));
+  let ny = null;
+  if (mangler.length) {
+    const gamle = new Set(d.orden || []);
+    const nye = remote.filter(b => !gamle.has(b.id));
+    const gammelListe = (d.orden || []).map(id => remote.find(b => b.id === id) || (d.bokse || []).find(b => b.id === id)).filter(Boolean);
+    ny = (valg === 'efter' && nye.length) ? remote.concat(gammelListe.filter(b => !findes.has(b.id))) : gammelListe.concat(nye);
+  }
+  const { grupper, pulje } = _pkAfv(st);
+  const afv = _pkIndsaet(grupper, pulje, d.placeringer, null);
+  await _pkSettings((ny ? [{ key: 'info_bokse', value: JSON.stringify(ny) }] : []).concat(_pkAfvRaekker(afv)));
+  if (ny) _pkInfoLokalt(ny);
+  _pkAfvLokalt(afv);
+  return ny ? 'Gendannet' : 'Findes allerede';
+}
+async function _pkGendanCredit(row) {
+  const d = row.data;
+  const kort = (await sbGet('credits?select=id,side,orden,titel,navne&projekt_id=eq.' + aktivProjektId + '&side=eq.' + encodeURIComponent(d.side)))
+    .sort((a, b) => a.orden - b.orden);
+  if (kort.some(k => (k.titel || '') === (d.titel || '') && (k.navne || '') === (d.navne || ''))) { await refreshCredits(); return 'Findes allerede'; }
+  let idx = -1;
+  if (d.foer != null) { const i = kort.findIndex(k => String(k.id) === String(d.foer)); if (i >= 0) idx = i + 1; }
+  if (idx < 0 && d.efter != null) { const i = kort.findIndex(k => String(k.id) === String(d.efter)); if (i >= 0) idx = i; }
+  if (idx < 0) idx = kort.filter(k => k.orden < d.orden).length;
+  const prev = kort[idx - 1], next = kort[idx];
+  let orden = Number(d.orden);
+  if (!((!prev || prev.orden < orden) && (!next || orden < next.orden))) {
+    // Den gamle orden passer ikke (kortene er flyttet imens) → nummerér siden som reorderCredits.
+    await Promise.all(kort.map((k, j) => { const n = j < idx ? j + 1 : j + 2; return k.orden !== n ? sbPatch('credits?id=eq.' + k.id, { orden: n }) : null; }));
+    orden = idx + 1;
+  }
+  await sbPost('credits', { side: d.side, orden, titel: d.titel || '', navne: d.navne || '', projekt_id: aktivProjektId });
+  await refreshCredits();
+  return 'Gendannet';
+}
+function _pkTvListe(st) {
+  const r = (st || []).find(x => x.key === 'tv_subs');
+  try { const v = r && r.value ? JSON.parse(r.value) : null; if (Array.isArray(v) && v.length) return v.filter(n => Number.isInteger(n) && n >= 1); } catch {}
+  return Array.from({ length: 15 }, (_, i) => i + 1);
+}
+function _pkFyldt(raekker, slot) { const x = raekker.find(r => r.slot === slot); return !!(x && ((x.navn || '').trim() || (x.titel || '').trim())); }
+function _pkSamme(raekker, slot, s) { const x = raekker.find(r => r.slot === slot); return !!(x && (x.navn || '') === (s.navn || '') && (x.titel || '') === (s.titel || '')); }
+// Sub-rækken skrives som i saveSubRow: PATCH, og POST hvis ingen række blev ramt (sbUpsert fjerner slot).
+async function _pkSkrivSub(slot, s) {
+  const body = _pkSubData(s);
+  const hit = await sbPatch('subs?projekt_id=eq.' + aktivProjektId + '&slot=eq.' + slot, body, true);
+  if (Array.isArray(hit) && hit.length === 0) await sbPost('subs', Object.assign({ projekt_id: aktivProjektId, slot }, body));
+  return body;
+}
+function _pkSubsLokalt(liste, skrevet) {
+  tvSubs = liste.slice();
+  _ensureSubsPadded();
+  skrevet.forEach(({ slot, body }) => { const L = subs[slot - 1]; if (L && !L.editMode && !L.savePending) Object.assign(L, body); });
+  if (typeof renderSubs === 'function' && document.getElementById('tab-subs')?.classList.contains('active')) renderSubs();
+}
+async function _pkGendanSub(row) {
+  const d = row.data;
+  const [st, trigs, raekker] = await Promise.all([_pkSt(['tv_subs', 'afvikling_grupper', 'afvikling_pulje']), _pkSubTrigs(),
+    sbGet('subs?projekt_id=eq.' + aktivProjektId + '&select=slot,navn,titel')]);
+  const liste = _pkTvListe(st);
+  const ledig = s => !liste.includes(s) || !_pkFyldt(raekker, s) || _pkSamme(raekker, s, d);
+  let plads = d.slot;
+  if (!ledig(plads)) { plads = 1; while (!ledig(plads)) plads++; }
+  const body = await _pkSkrivSub(plads, d);
+  const T = new Set(trigs);
+  const refMap = plads === d.slot ? null
+    : ref => { const k = ref.lastIndexOf(':'); return (T.has(ref.slice(0, k)) && ref.slice(k + 1) === String(d.slot)) ? ref.slice(0, k + 1) + plads : ref; };
+  const { grupper, pulje } = _pkAfv(st);
+  const afv = _pkIndsaet(grupper, pulje, d.placeringer, refMap);
+  const nyListe = liste.includes(plads) ? liste : liste.concat([plads]);
+  await _pkSettings((nyListe !== liste ? [{ key: 'tv_subs', value: JSON.stringify(nyListe) }] : []).concat(_pkAfvRaekker(afv)));
+  _pkSubsLokalt(nyListe, [{ slot: plads, body }]);
+  _pkAfvLokalt(afv);
+  return plads === d.slot ? 'Gendannet' : 'Gendannet på plads ' + plads;
+}
+async function _pkGendanSubsAlle(row) {
+  const d = row.data;
+  const [st, raekker] = await Promise.all([_pkSt(['tv_subs', ..._TV_VMC_KEYS, 'afvikling_grupper', 'afvikling_pulje']),
+    sbGet('subs?projekt_id=eq.' + aktivProjektId + '&select=slot,navn,titel')]);
+  const liste = _pkTvListe(st);
+  const valgt = [], sprunget = [];
+  (d.subs || []).forEach(s => ((liste.includes(s.slot) && _pkFyldt(raekker, s.slot) && !_pkSamme(raekker, s.slot, s)) ? sprunget : valgt).push(s));
+  const skrevet = await Promise.all(valgt.map(async s => ({ slot: s.slot, body: await _pkSkrivSub(s.slot, s) })));
+  // Links kun, hvor feltet stadig er tomt (mangler nøglen, gælder tabellens link som i SUBS-fanen).
+  const linkRaekker = (d.links || []).filter(l => {
+    const r = st.find(x => x.key === _TV_VMC_KEYS[l.n - 1]);
+    return !(r ? (r.value || '') : ((vmixCalls[l.n - 1] && vmixCalls[l.n - 1].link) || ''));
+  }).map(l => ({ key: _TV_VMC_KEYS[l.n - 1], value: l.link }));
+  const nyListe = liste.concat(valgt.map(s => s.slot).filter(s => !liste.includes(s)));
+  const gendannet = new Set(valgt.map(s => String(s.slot)));
+  const { grupper, pulje } = _pkAfv(st);
+  const afv = _pkIndsaet(grupper, pulje, (d.placeringer || []).filter(p => gendannet.has(_pkSlotAf(String(p.item.ref)))), null);
+  await _pkSettings(linkRaekker.concat(nyListe.length !== liste.length ? [{ key: 'tv_subs', value: JSON.stringify(nyListe) }] : [], _pkAfvRaekker(afv)));
+  linkRaekker.forEach(r => { tvVmcLinks[_TV_VMC_KEYS.indexOf(r.key)] = r.value; });
+  _pkSubsLokalt(nyListe, skrevet);
+  _pkAfvLokalt(afv);
+  return sprunget.length ? 'Gendannet — ' + sprunget.length + ' sprunget over (udfyldt igen)' : 'Gendannet';
+}
+const _PK_GENDAN = { credit: _pkGendanCredit, info: _pkGendanInfo, info_alle: _pkGendanInfoAlle, sub: _pkGendanSub, subs_alle: _pkGendanSubsAlle };
+
+async function _pkGendan(id, fane, valg) {
+  if (_pk.travl) return;
+  _pk.travl = true;
+  try {
+    let row;
+    try { row = await _pkTag(id); } catch (e) { console.error('[papirkurv]', e); toast('Kunne ikke gendanne', 'err'); return; }
+    if (!row) { toast('Allerede gendannet', 'ok'); return; }
+    try { toast(await _PK_GENDAN[row.type](row, valg), 'ok'); }
+    catch (e) {
+      console.error('[papirkurv] gendannelse fejlede:', e);
+      await _pkTilbage(row);
+      toast('Kunne ikke gendanne — ligger stadig i papirkurven', 'err');
+    }
+  } finally {
+    _pk.travl = false;
+    await _pkHent(fane);
+  }
+}
+async function _pkKlikGendan(id, fane) {
+  if (_pk.travl) return;
+  const row = (_pk.rows[fane] || []).find(r => r.id === id);
+  if (!row) return;
+  if (row.type === 'info' || row.type === 'info_alle') {
+    let v = null;
+    _pk.travl = true;
+    try { v = await _pkInfoValg(row); } catch (e) { v = null; } finally { _pk.travl = false; }
+    if (v) { _pk.valg = Object.assign({ id, fane }, v); _pkRender(fane); return; }
+  }
+  return _pkGendan(id, fane, null);
+}
+
+// ── Visning: liste under knappen ─────────────────────────────────────────────────────────────────
+async function _pkHent(fane) {
+  _pk.fejl[fane] = false;
+  try {
+    const g = encodeURIComponent(_pkGraense());
+    _pkFetch('papirkurv?projekt_id=eq.' + aktivProjektId + '&slettet_at=lt.' + g, { method: 'DELETE', headers: { Prefer: 'return=minimal' } })
+      .catch(() => {});   // rydder poster over 7 dage (stille)
+    _pk.rows[fane] = (await _pkFetch('papirkurv?projekt_id=eq.' + aktivProjektId + '&type=in.(' + PK_TYPER[fane].join(',') + ')&slettet_at=gte.' + g + '&order=slettet_at.desc&select=*')) || [];
+  } catch (e) { console.error('[papirkurv] kunne ikke hente:', e); _pk.fejl[fane] = true; _pk.rows[fane] = []; }
+  _pkRender(fane);
+}
+function _pkToggle(fane) {
+  _pk.aaben[fane] = !_pk.aaben[fane];
+  if (_pk.valg && _pk.valg.fane === fane) _pk.valg = null;
+  if (_pk.aaben[fane]) { _pk.rows[fane] = null; _pkHent(fane); }
+  _pkRender(fane);
+}
+function _pkKnapHTML(fane, stil) {
+  if (!_pkTv()) return '';
+  return `<button class="btn btn-cancel" data-pk-knap="${fane}"${stil ? ` style="${stil}"` : ''}>🗑 Papirkurv ${_pk.aaben[fane] ? '▴' : '▾'}</button>`;
+}
+function _pkListeHTML(fane) {
+  if (!_pkTv()) return '';
+  return `<div class="pk-liste" data-pk-liste="${fane}"${_pk.aaben[fane] ? '' : ' style="display:none"'}>${_pk.aaben[fane] ? _pkIndhold(fane) : ''}</div>`;
+}
+function _pkRender(fane) {
+  document.querySelectorAll('[data-pk-knap="' + fane + '"]').forEach(b => { b.textContent = '🗑 Papirkurv ' + (_pk.aaben[fane] ? '▴' : '▾'); });
+  document.querySelectorAll('[data-pk-liste="' + fane + '"]').forEach(el => {
+    el.style.display = _pk.aaben[fane] ? '' : 'none';
+    el.innerHTML = _pk.aaben[fane] ? _pkIndhold(fane) : '';
+  });
+}
+// Klik i papirkurven (delegeret på fanens faste container, så det overlever gentegning). Bindes én gang pr. container.
+function _pkBind(container, fane) {
+  if (!container || container.__pkBound) return;
+  container.__pkBound = true;
+  container.addEventListener('click', e => {
+    const t = e.target && e.target.closest ? e.target.closest('[data-pk-knap],[data-pk-gendan],[data-pk-valg],[data-pk-vis]') : null;
+    if (!t) return;
+    if (t.dataset.pkKnap) _pkToggle(fane);
+    else if (t.dataset.pkGendan) _pkKlikGendan(t.dataset.pkGendan, fane);
+    else if (t.dataset.pkVis) { const id = t.dataset.pkVis; if (_pk.vis.has(id)) _pk.vis.delete(id); else _pk.vis.add(id); _pkRender(fane); }
+    else if (t.dataset.pkValg) {
+      const id = t.dataset.pkId; const v = t.dataset.pkValg;
+      _pk.valg = null;
+      if (v === 'annuller') _pkRender(fane); else _pkGendan(id, fane, v);
+    }
+  });
+}
+
+function _pkIndhold(fane) {
+  const hoved = `<div class="credits-speed-label pk-hoved">Papirkurv — slettet de seneste ${PK_DAGE} dage</div>`;
+  if (_pk.fejl[fane]) return hoved + '<div class="pk-tom">Kunne ikke hente papirkurven</div>';
+  const rows = _pk.rows[fane];
+  if (!rows) return hoved + '<div class="pk-tom">Henter …</div>';
+  if (!rows.length) return hoved + '<div class="pk-tom">Papirkurven er tom</div>';
+  return hoved + rows.map(_pkPostHTML).join('');
+}
+function _pkHvem(email) { const s = String(email || ''); return s ? s.split('@')[0] : 'ukendt'; }
+function _pkTid(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const kl = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const dag = x => x.toDateString();
+  if (dag(d) === dag(new Date())) return 'i dag ' + kl;
+  if (dag(d) === dag(new Date(Date.now() - 864e5))) return 'i går ' + kl;
+  return d.getDate() + '. ' + ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][d.getMonth()] + ' ' + kl;
+}
+function _pkPostHTML(r) {
+  const v = _pk.valg && _pk.valg.id === r.id ? _pk.valg : null;
+  const id = esc(r.id);
+  return `<div class="pk-post">
+    <div class="pk-kort">${_pkKortHTML(r)}</div>
+    <div class="pk-meta"><span>slettet af ${esc(_pkHvem(r.slettet_af))} · ${esc(_pkTid(r.slettet_at))}</span>
+      ${v ? '' : `<button class="btn btn-save" data-pk-gendan="${id}">↺ Gendan</button>`}</div>
+    ${v ? _pkValgHTML(id, v) : ''}
+  </div>`;
+}
+function _pkValgHTML(id, v) {
+  const [a, b] = v.type === 'info'
+    ? [`Gamle plads (nr. ${v.gammelNr}) — boksene efter rykker ét ned`, `Sidst i listen (nr. ${v.sidstNr}) — ingen andre skifter nummer`]
+    : [`Før de ${v.nye} nye bokse — de gamle numre`, `Efter de ${v.nye} nye bokse — ingen andre skifter nummer`];
+  const [va, vb] = v.type === 'info' ? ['gammel', 'sidst'] : ['foer', 'efter'];
+  return `<div class="pk-valg">
+    <button class="btn btn-save" data-pk-valg="${va}" data-pk-id="${id}">${a}</button>
+    <button class="btn btn-cancel" data-pk-valg="${vb}" data-pk-id="${id}">${b}</button>
+    <button class="btn btn-reset" data-pk-valg="annuller" data-pk-id="${id}">Annullér</button>
+  </div>`;
+}
+const _pkNavne = t => String(t || '').split(/[\n,]/).map(n => n.trim()).filter(Boolean);
+function _pkInfoKort(b) {
+  const sider = (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''];
+  const n = sider.filter((s, i) => i === 0 || (s || '').trim()).length;
+  const tekst = String(sider[0] || '').trim();
+  return `<div class="ticker-block pk-dim"><div class="pk-info">
+    <span class="pk-info-titel">${esc(b.overskrift || '(uden overskrift)')}</span>
+    <span class="pk-info-tekst">${esc(tekst.length > 90 ? tekst.slice(0, 90) + '…' : tekst)}${n > 1 ? ' · ' + n + ' sider' : ''}</span>
+  </div></div>`;
+}
+function _pkKortHTML(r) {
+  const d = r.data || {};
+  const vis = _pk.vis.has(r.id);
+  const visKnap = `<button class="btn btn-cancel" data-pk-vis="${esc(r.id)}">${vis ? 'Skjul' : 'Vis'}</button>`;
+  if (r.type === 'credit') return `<div class="credit-card pk-dim"><div class="credit-card-titel">${esc(d.titel || '')}</div>
+    <div class="credit-card-navne">${_pkNavne(d.navne).map(esc).join('<br>')}</div></div>`;
+  if (r.type === 'info') return _pkInfoKort(d.box || {});
+  if (r.type === 'sub') return `<div class="sub-row pk-dim">${_subHeadHTML(d.slot, d.navn, d.titel, d.side)}</div>`;
+  if (r.type === 'info_alle') return `<div class="pk-samlet"><span>${esc(r.titel || 'Slet alle')}</span>${visKnap}</div>`
+    + (vis ? (d.bokse || []).map(_pkInfoKort).join('') : '');
+  if (r.type === 'subs_alle') return `<div class="pk-samlet"><span>${esc(r.titel || 'Ryd alt')}</span>${visKnap}</div>`
+    + (vis ? (d.subs || []).map(s => `<div class="sub-row pk-dim">${_subHeadHTML(s.slot, s.navn, s.titel, s.side)}</div>`).join('')
+      + (d.links || []).map(l => `<div class="pk-link pk-dim">vMix Call ${l.n} · ${esc(l.link)}</div>`).join('') : '');
+  return '';
+}
