@@ -376,7 +376,10 @@ async function refreshGrafiktState() {
   // KUN TV: afstemningernes navne/procenter/trin (settings 'afst:<trigger_key>').
   const _afstKeys = (typeof projektType !== 'undefined' && projektType === 'tv')
     ? (customGrafik || []).filter(g => g.kategori === 'afstemning').map(g => 'afst:' + g.trigger_key) : [];
-  const keys = [...OVERLAY_GRAPHICS.map(g => g.triggerKey).filter(Boolean), ...customKeys, ...kommKeys, ...infoKeys, 'lt_slot', 'score_breaking_trigger', 'overlay_lag_order', 'ticker_lag_order', 'lineup_slots', 'grafik_overlay_map', 'info_live', ...(_crTv ? ['credits_start'] : []), ..._afstKeys].join(',');
+  // KUN TV: vinder-subbernes overskrift + navn (settings 'vind:<trigger_key>').
+  const _vindKeys = (typeof projektType !== 'undefined' && projektType === 'tv')
+    ? (customGrafik || []).filter(g => g.kategori === 'vinder').map(g => 'vind:' + g.trigger_key) : [];
+  const keys = [...OVERLAY_GRAPHICS.map(g => g.triggerKey).filter(Boolean), ...customKeys, ...kommKeys, ...infoKeys, 'lt_slot', 'score_breaking_trigger', 'overlay_lag_order', 'ticker_lag_order', 'lineup_slots', 'grafik_overlay_map', 'info_live', ...(_crTv ? ['credits_start'] : []), ..._afstKeys, ..._vindKeys].join(',');
   try {
     const rows = await sbGet('settings?select=key,value&key=in.(' + keys + ')&projekt_id=eq.' + aktivProjektId);
     if (_crTv) { const _csr = rows.find(r => r.key === 'credits_start'); if (_csr) _crSetStartFromDb(_csr.value); }
@@ -397,6 +400,8 @@ async function refreshGrafiktState() {
         // (TV-nedtælling — læst ovenfor)
       } else if (r.key.indexOf('afst:') === 0) {
         _afstSetFraDb(r.key.slice(5), r.value);   // afstemning (KUN TV — nøglen hentes kun der)
+      } else if (r.key.indexOf('vind:') === 0) {
+        _vindSetFraDb(r.key.slice(5), r.value);   // vinder (KUN TV — nøglen hentes kun der)
       } else if (r.value === 'in' && _selfEnd.has(r.key) && grafiktState[r.key] !== 'in' && !(_crTv && _crStillRolling(r.key))) {
         grafiktState[r.key] = 'out';
       } else {
@@ -470,6 +475,27 @@ async function _afstFire(p) {
   await _fireRaw({ ...p, slot: _afstSlot(a, trin) }, false);
   _debouncedRenderGrafik();
   try { await _afstGem(p.trig); } catch (e) { toast('Fejl ved gem af afstemningens trin', 'err'); }
+}
+
+// ── Vinder (KUN TV): guld-sub med overskrift + navn ───────────────────────────────────────────────────────────
+// Data pr. grafik i settings 'vind:<trigger_key>' = {o, n}. Teksten sendes til grafikken i broadcast'ens slot
+// ("vind|<data>"), så overlayet ikke skal hente noget — samme vej som afstemningen.
+let vinderData = {};   // trigger_key → {o, n}
+function _vindTom() { return { o: 'Vinder', n: '' }; }
+function _vindNorm(v) {
+  const t = _vindTom();
+  if (!v || typeof v !== 'object') return t;
+  if (typeof v.o === 'string') t.o = v.o;
+  if (typeof v.n === 'string') t.n = v.n;
+  return t;
+}
+function _vindData(trig) { if (!vinderData[trig]) vinderData[trig] = _vindTom(); return vinderData[trig]; }
+function _vindSetFraDb(trig, value) { let v = null; try { v = JSON.parse(value || 'null'); } catch (e) {} vinderData[trig] = _vindNorm(v); }
+function _vindSlot(v) { return 'vind|' + encodeURIComponent(JSON.stringify({ o: ((v && v.o) || '').trim(), n: ((v && v.n) || '').trim() })); }
+// PRW: rettebufferen (c), mens blokken er åben — ellers det gemte.
+function _vindPrvSlot(p, c) { return _vindSlot(c && ('o' in c) ? c : _vindData(p.trig)); }
+async function _vindGem(trig) {
+  await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'vind:' + trig, value: JSON.stringify(_vindData(trig)) });
 }
 
 // ── Nedtælling for egne grafikker med auto-skjul (KUN TV), fx konfetti ────────────────────────────────────────
@@ -1582,7 +1608,7 @@ function _prvDispatch(f, msg) {
 // TV: projektets egne (indlejrede) grafikker som rækker {cat,trig,name,color,prv}. Bruges af ALLE AF og Companion.
 function _tvCustomRows() {
   const pid = aktivProjektId;
-  const VALID_CAT = new Set(['sub', 'info', 'ticker', 'credit', 'custom', 'afstemning']);
+  const VALID_CAT = new Set(['sub', 'info', 'ticker', 'credit', 'custom', 'afstemning', 'vinder']);
   return (customGrafik || []).filter(cg => cg.overlay_mode === 'embed').map(cg => ({
     cat: VALID_CAT.has(cg.kategori) ? cg.kategori : 'custom',
     trig: cg.trigger_key, name: cg.label,
@@ -1752,9 +1778,9 @@ function renderGrafikTV(container) {
 
 // Type-label til afvikling-items.
 function _afvTypeLabel(t) {
-  return { sub: 'Sub', info: 'Info', credit: 'Credit', ticker: 'Ticker', custom: 'Grafik', afstemning: 'Afstemning' }[t] || 'Grafik';
+  return { sub: 'Sub', info: 'Info', credit: 'Credit', ticker: 'Ticker', custom: 'Grafik', afstemning: 'Afstemning', vinder: 'Vinder' }[t] || 'Grafik';
 }
-const _AFV_CAT_COLOR = { sub: '#4a9eff', info: '#00b894', ticker: '#aa66ff', credit: '#84cc16', custom: '#888888', afstemning: '#FFD233' };
+const _AFV_CAT_COLOR = { sub: '#4a9eff', info: '#00b894', ticker: '#aa66ff', credit: '#84cc16', custom: '#888888', afstemning: '#FFD233', vinder: '#D4AF37' };
 
 // Puljen af UDFYLDTE grafik-enheder i projektet (til Afvikling-rundownen): hver udfyldt sub-plads, hver
 // udfyldt info-boks, og hver credit/ticker/custom-grafik. ref = trig+':'+slot (unik id i gruppe-items).
@@ -1762,7 +1788,7 @@ function _tvAfviklingPool() {
   const pool = [];
   const _pid = (typeof aktivProjektId !== 'undefined' ? aktivProjektId : '');
   (customGrafik || []).filter(g => g.overlay_mode === 'embed').forEach(g => {
-    const cat = ['sub', 'info', 'ticker', 'credit', 'custom', 'afstemning'].includes(g.kategori) ? g.kategori : 'custom';
+    const cat = ['sub', 'info', 'ticker', 'credit', 'custom', 'afstemning', 'vinder'].includes(g.kategori) ? g.kategori : 'custom';
     // Credit tvinges limegrøn (uanset grafikkens egen g.color) — tydeligt forskellig fra info's teal og vMix' lilla.
     const color = (cat === 'credit') ? '#84cc16' : (g.color || _AFV_CAT_COLOR[cat] || '#888888');
     const prv = (g.file_url || '') + '?p=' + encodeURIComponent(_pid) + '&preview=1';   // preview-URL (PRW / auto-preview)
@@ -1792,6 +1818,10 @@ function _tvAfviklingPool() {
       const _a = _afstData(g.trigger_key);
       pool.push({ ref: g.trigger_key + ':', trig: g.trigger_key, slot: '', type: cat, label: g.label, color, prv,
         pages: 1 + _afstSidste(_a), deltagere: _afstN(_a) });
+    } else if (cat === 'vinder') {
+      // Én side: overskrift + navn (settings 'vind:<trigger_key>'). Navnet står som rækkens undertekst.
+      pool.push({ ref: g.trigger_key + ':', trig: g.trigger_key, slot: '', type: cat, label: g.label, color, prv,
+        navn: _vindData(g.trigger_key).n || '' });
     } else {
       pool.push({ ref: g.trigger_key + ':', trig: g.trigger_key, slot: '', type: cat, label: g.label, color, prv });
     }
@@ -1899,6 +1929,7 @@ function _tvAfviklingHTML() {
     // Info med flere sider: "· N sider" bagefter, så man kan se hvor mange trin grafikken har.
     const _subTxt = p.type === 'sub'  ? (p.titel || '')
                   : p.type === 'info' ? ((p.indhold || '').slice(0, 15) + ((p.indhold || '').length > 15 ? '…' : ''))
+                  : (p.type === 'vinder' && p.navn) ? p.navn
                   : _afvTypeLabel(p.type);
     const _pagesTxt = p.type === 'afstemning' ? ` · ${p.deltagere || 0} deltagere` : (pages > 1 ? ` · ${pages} sider` : '');
     // Credit: samlet tid — og nedtælling, mens rullet kører (opdateres af _crUpdateTimers, app-credits.js).
@@ -1967,6 +1998,9 @@ function _tvAfviklingHTML() {
               <span class="afv-afst-pctlbl">%</span>
             </div>`).join('')
           + `<div class="afv-afst-rest">${_afstRestTxt(c.d)}</div>`;
+      } else if (ed.type === 'vinder') {
+        fields = `<input class="form-input" data-afv-field="o" value="${esc(c.o)}" placeholder="Overskrift">`
+          + `<input class="form-input" data-afv-field="n" value="${esc(c.n)}" placeholder="Navn">`;
       }
       editHTML = `<div class="afv-item-edit">
         ${fields}
@@ -2177,7 +2211,8 @@ function _afvAutoPreview(el, container) {
     const ed = _afvEdit.get(key);
     const msg = _afvPrvMsg(r.p, ed && ed.c);
     _afvPrvSig = _afvSigOf(r.p, msg);
-    _tvLoadPreviewStep(r.p.prv, container, null, r.p.type === 'afstemning' ? _afstPrvSlot(r.p, 1, ed && ed.c) : r.p.slot, msg);
+    _tvLoadPreviewStep(r.p.prv, container, null, r.p.type === 'afstemning' ? _afstPrvSlot(r.p, 1, ed && ed.c)
+      : r.p.type === 'vinder' ? _vindPrvSlot(r.p, ed && ed.c) : r.p.slot, msg);
     _afvUpdatePrwBtns(container);
   }, 150);
 }
@@ -2206,6 +2241,7 @@ function _afvPrvSync(container) {
   _afvPrvSig = sig;
   if (r.p.type === 'sub') { _prvDispatch(f, msg); return; }
   if (r.p.type === 'afstemning') { _tvLoadPreviewStep(r.p.prv, container, null, _afstPrvSlot(r.p, _afvPrvPage, ed && ed.c), null); return; }
+  if (r.p.type === 'vinder') { _tvLoadPreviewStep(r.p.prv, container, null, _vindPrvSlot(r.p, ed && ed.c), null); return; }
   const n = (ed && ed.c && ed.c.sider) ? ed.c.sider.length : (r.p.pages || 1);
   _tvLoadPreviewStep(r.p.prv, container, null, r.p.slot + '.' + Math.min(Math.max(1, _afvPrvPage || 1), n), msg);
 }
@@ -2221,6 +2257,8 @@ function _afvPrvMsg(p, c) {
   if (!p) return null;
   // Afstemning: data rider i slot'et — beskeden bruges kun til at mærke, at den viste afstemning er rettet.
   if (p.type === 'afstemning') return { type: 'vmixData', kind: 'afstemning', data: (c && c.d) ? { titel: c.titel, d: c.d } : _afstData(p.trig) };
+  // Vinder: ligeså — teksten rider i slot'et; beskeden mærker kun, at den viste vinder er rettet.
+  if (p.type === 'vinder') { const v = (c && ('o' in c)) ? c : _vindData(p.trig); return { type: 'vmixData', kind: 'vinder', data: { o: v.o || '', n: v.n || '' } }; }
   if (p.type === 'sub') {
     const d = c || _afvContentOf(p);
     return { type: 'vmixData', kind: 'sub', slot: String(p.slot), navn: d.navn || '', titel: d.titel || '',
@@ -2265,6 +2303,12 @@ function _afvLivePreview(key, container, page) {
       _afvUpdatePrwBtns(container);
       return;
     }
+    if (p.type === 'vinder') {       // vis den rettede overskrift/navn (teksten skiftes på stedet)
+      if (_afvPrvKey !== key) { _afvPrvKey = key; _afvPrvPage = 1; }
+      _tvLoadPreviewStep(p.prv, container, null, _vindPrvSlot(p, ed.c), null);
+      _afvUpdatePrwBtns(container);
+      return;
+    }
     if (_afvPrvKey === key && warm) {
       if (p.type === 'sub') _prvDispatch(f, msg);                                               // teksten skifter på stedet
       else _tvLoadPreviewStep(p.prv, container, null, p.slot + '.' + _afvPrvPage, msg);   // blødt tekstskift
@@ -2291,6 +2335,9 @@ function _afvLivePage(p) {
 function _afvFireIn(r) {
   const p = r.p, pages = p.pages || 1;
   if (p.type === 'afstemning') return _afstFire(p);   // trin for trin (navne → deltager 1 → …)
+  // Vinder: teksten rider med i slot'et. Står den allerede inde, sendes den igen (ufarligt: grafikken skifter kun,
+  // hvis teksten er ny) — så et nyt tryk også genopretter teksten efter en genindlæsning af overlayet.
+  if (p.type === 'vinder') return _fireRaw({ ...p, slot: _vindSlot(_vindData(p.trig)) }, false);
   if (p.type === 'info' && pages > 1 && _afvItemLive(p)) {
     const lp = _afvLivePage(p);
     if (lp >= pages) return;
@@ -2320,6 +2367,7 @@ function _afvContentOf(p) {
     const a = _afstData(p.trig);
     return { titel: a.titel || '', d: a.d.map(r => ({ navn: r.navn || '', pct: r.pct == null ? '' : String(r.pct) })) };
   }
+  if (p.type === 'vinder') { const v = _vindData(p.trig); return { o: v.o || '', n: v.n || '' }; }
   return {};   // credits/øvrige: kun køremåde kan rettes her (indhold rettes i egne faner)
 }
 function _afvEditOpen(el) {
@@ -2392,6 +2440,14 @@ async function _afvEditSaveNu(key, container) {
         catch (e) { afstemData[p.trig] = _prev; throw e; }
         // On air: vis de rettede navne/procenter straks (samme trin).
         if (_afvItemLive(p)) _fireRaw({ ...p, slot: _afstSlot(a, a.trin) }, false);
+        saved = true;
+      } else if (b.type === 'vinder') {
+        // Overskrift + navn gemmes i settings 'vind:<trig>'. Fejl → det gamle tilbage. On air: ny tekst straks.
+        const _prev = { ..._vindData(p.trig) };
+        vinderData[p.trig] = { o: b.c.o || '', n: b.c.n || '' };
+        try { await _vindGem(p.trig); }
+        catch (e) { vinderData[p.trig] = _prev; throw e; }
+        if (_afvItemLive(p)) _fireRaw({ ...p, slot: _vindSlot(vinderData[p.trig]) }, false);
         saved = true;
       }
     } catch (e) { console.error('[afvikling] fejl ved gem af rettelse:', e); toast('Fejl ved gem', 'err'); return false; }
@@ -2640,7 +2696,7 @@ async function _fireRaw(p, out) {
       if (!out && p.type === 'credit' && typeof _crMarkStart === 'function') _crMarkStart(trig, _varLive);
       // Afstemning: trin + data rider med i broadcast'ens slot (KUN TV-afstemning; øvrige uden slot som før).
       await sbUpsert('settings', { projekt_id: aktivProjektId, key: trig, value: out ? 'out' : 'in',
-        slot: (!out && p.type === 'afstemning' && slot) ? slot : undefined });
+        slot: (!out && (p.type === 'afstemning' || p.type === 'vinder') && slot) ? slot : undefined });
     }
   } catch { toast('Fejl ved afvikling', 'err'); }
 }
@@ -2698,7 +2754,8 @@ function _wireTvAfvikling(container) {
     const afst = p.type === 'afstemning';
     if (_afvPrvKey !== key) {
       _afvPrvKey = key; _afvPrvPage = 1; _afvPrvSig = _afvSigOf(p, msg);
-      _tvLoadPreview(p.prv, container, null, afst ? _afstPrvSlot(p, 1, ed && ed.c) : p.slot, msg);
+      _tvLoadPreview(p.prv, container, null, afst ? _afstPrvSlot(p, 1, ed && ed.c)
+        : p.type === 'vinder' ? _vindPrvSlot(p, ed && ed.c) : p.slot, msg);
     } else if (_afvPrvPage < pages) {
       _afvPrvPage++; _afvPrvSig = _afvSigOf(p, msg);
       _tvLoadPreviewStep(p.prv, container, null, afst ? _afstPrvSlot(p, _afvPrvPage, ed && ed.c) : p.slot + '.' + _afvPrvPage, msg);   // glat sideskift, ingen genindlæsning

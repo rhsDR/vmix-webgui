@@ -187,8 +187,9 @@
           var isInfo = customCat[key] === 'info';
           // Afstemning (kun TV): trin + data rider med i broadcast'ens slot. Et nyt slot skal fyre igen, selv om
           // grafikken allerede er 'in' (næste trin) — som master.html's broadcast-sti. Settings-ekkoet (uden slot)
-          // de-duppes som før. Gælder KUN kategorien 'afstemning'; alle andre grafikker opfører sig uændret.
-          var isAfst = customCat[key] === 'afstemning';
+          // de-duppes som før. Gælder KUN kategorierne 'afstemning' og 'vinder' (ny tekst i slot'et); alle andre
+          // grafikker opfører sig uændret.
+          var isAfst = customCat[key] === 'afstemning' || customCat[key] === 'vinder';
           var afstNyt = isAfst && value === 'in' && !!slot && String(slot) !== (customSlot[key] || '');
           var cPrev = customState[key];
           // Info: tillad re-trigger når info_live-pladsen har ændret sig (value stadig 'in'), ellers dedup væk.

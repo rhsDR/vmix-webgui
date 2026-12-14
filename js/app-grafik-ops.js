@@ -49,6 +49,8 @@ function _egneGrafikDataSources() {
     ['credit', 'Credits' + hint(credN)],
     // Afstemning (KUN TV): deltagere + procenter tastes i AFVIKLING; afsløres trin for trin.
     ...((typeof projektType !== 'undefined' && projektType === 'tv') ? [['afstemning', 'Afstemning (procenter pr. deltager)']] : []),
+    // Vinder (KUN TV): overskrift + navn tastes i AFVIKLING; guld-sub.
+    ...((typeof projektType !== 'undefined' && projektType === 'tv') ? [['vinder', 'Vinder (overskrift + navn)']] : []),
   ];
 }
 

@@ -234,6 +234,12 @@ sbClient.channel('db-changes')
             _afstSetFraDb(p.new.key.slice(5), p.new.value);
             if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
           }
+        } else if (typeof p.new.key === 'string' && p.new.key.indexOf('vind:') === 0) {
+          // Vinder (KUN TV): overskrift/navn rettet i et andet panel → opdatér rækken. Kampdag skriver den aldrig.
+          if (p.new.projekt_id === aktivProjektId && typeof projektType !== 'undefined' && projektType === 'tv' && typeof _vindSetFraDb === 'function') {
+            _vindSetFraDb(p.new.key.slice(5), p.new.value);
+            if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
+          }
         } else if (p.new.key === 'afvikling_grupper') {
           // GRAFIK → Afvikling-grupper (KUN TV). Synk på tværs af operatører. Kampdag skriver den aldrig.
           if (p.new.projekt_id === aktivProjektId && typeof projektType !== 'undefined' && projektType === 'tv') {
