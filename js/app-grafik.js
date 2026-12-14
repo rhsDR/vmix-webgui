@@ -1966,8 +1966,7 @@ function _tvAfviklingHTML() {
               <input class="form-input afv-afst-pct" data-afv-field="pct:${i}" value="${esc(r.pct)}" placeholder="%" inputmode="decimal">
               <span class="afv-afst-pctlbl">%</span>
             </div>`).join('')
-          + `<div class="afv-afst-rest">${_afstRestTxt(c.d)}</div>`
-          + `<button class="btn afv-afst-forfra" title="Næste IN starter forfra med navnene">↺ Forfra</button>`;
+          + `<div class="afv-afst-rest">${_afstRestTxt(c.d)}</div>`;
       }
       editHTML = `<div class="afv-item-edit">
         ${fields}
@@ -1985,6 +1984,7 @@ function _tvAfviklingHTML() {
         ${(_subTxt || _pagesTxt) ? `<span class="grafik-block-sub afv-item-sub">${esc(_subTxt)}${_pagesTxt}${_crTid}${_ahTid}</span>` : ''}
       </div>
       <div class="afv-item-main">
+        ${p.type === 'afstemning' ? `<button class="grafik-btn-prw afv-afst-forfra" style="margin-right:8px;" title="Forfra: næste IN viser navnene igen (on air: straks tilbage til navnene)">↺</button>` : ''}
         <button class="grafik-btn-prw afv-item-prw-step${prvOn ? ' active' : ''}" style="margin-right:8px;" title="Preview: ét tryk = næste trin (PRW IN → … → PRW OUT)">${_afvPrwBtnHTML(key, pages)}</button>
         <button class="grafik-btn-out afv-item-out" title="Sluk grafikken">&lt; OUT</button>
         <button class="grafik-btn-in afv-item-fire"${inDone ? ' disabled' : ''} title="${pages > 1 ? 'Ét tryk = næste side on air' : 'Kør valgt måde'}">${_fix('&gt; IN', inLbl)}</button>
