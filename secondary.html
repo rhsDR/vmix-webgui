@@ -185,16 +185,23 @@
           // Ikke loadet endnu → udskyd hele dispatch'en (også state-ændringen) til iframen er klar.
           if (cIframe._ready && !cIframe._isReady) { cIframe._ready.then(function () { _dispatch(key, value, slot); }); return; }
           var isInfo = customCat[key] === 'info';
+          // Afstemning (kun TV): trin + data rider med i broadcast'ens slot. Et nyt slot skal fyre igen, selv om
+          // grafikken allerede er 'in' (næste trin) — som master.html's broadcast-sti. Settings-ekkoet (uden slot)
+          // de-duppes som før. Gælder KUN kategorien 'afstemning'; alle andre grafikker opfører sig uændret.
+          var isAfst = customCat[key] === 'afstemning';
+          var afstNyt = isAfst && value === 'in' && !!slot && String(slot) !== (customSlot[key] || '');
           var cPrev = customState[key];
           // Info: tillad re-trigger når info_live-pladsen har ændret sig (value stadig 'in'), ellers dedup væk.
-          if (cPrev === value && !(isInfo && value === 'in' && customSlot[key] !== _activeInfoSlot)) return;
+          if (cPrev === value && !(isInfo && value === 'in' && customSlot[key] !== _activeInfoSlot) && !afstNyt) return;
           customState[key] = value;
           customStateTime[key] = Date.now();
           if (value === 'in') _armAutoHideReset(key);
           if (isInfo && value === 'in') customSlot[key] = _activeInfoSlot;
+          if (isAfst && value === 'in') customSlot[key] = String(slot || customSlot[key] || '');
           try {
             // Info-grafik får sin boks/side ("boks.side") med fra _activeInfoSlot (info_live) — ligesom master.
-            if (value === 'in') cIframe.contentWindow?.runAnimationIN?.(isInfo ? _activeInfoSlot : undefined);
+            // Afstemning får sit trin-slot (eller det sidste, den fik, hvis settings-stien kommer uden slot).
+            if (value === 'in') cIframe.contentWindow?.runAnimationIN?.(isInfo ? _activeInfoSlot : isAfst ? customSlot[key] : undefined);
             else if (value === 'out') {
               if (cPrev === 'in') cIframe.contentWindow?.runAnimationOUT?.();
               else if (cIframe.contentWindow?.__forceOut) cIframe.contentWindow.__forceOut();

@@ -47,6 +47,8 @@ function _egneGrafikDataSources() {
     ['info',   'Info' + hint(infoN)],
     ['ticker', 'Ticker' + hint(tickN)],
     ['credit', 'Credits' + hint(credN)],
+    // Afstemning (KUN TV): deltagere + procenter tastes i AFVIKLING; afsløres trin for trin.
+    ...((typeof projektType !== 'undefined' && projektType === 'tv') ? [['afstemning', 'Afstemning (procenter pr. deltager)']] : []),
   ];
 }
 

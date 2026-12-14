@@ -228,6 +228,12 @@ sbClient.channel('db-changes')
             tvVmcLinks[i] = p.new.value || '';
             if (typeof rerenderVmixLinkTV === 'function') rerenderVmixLinkTV(i);
           }
+        } else if (typeof p.new.key === 'string' && p.new.key.indexOf('afst:') === 0) {
+          // Afstemning (KUN TV): navne/procenter/trin rettet i et andet panel → opdatér rækken. Kampdag skriver den aldrig.
+          if (p.new.projekt_id === aktivProjektId && typeof projektType !== 'undefined' && projektType === 'tv' && typeof _afstSetFraDb === 'function') {
+            _afstSetFraDb(p.new.key.slice(5), p.new.value);
+            if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
+          }
         } else if (p.new.key === 'afvikling_grupper') {
           // GRAFIK → Afvikling-grupper (KUN TV). Synk på tværs af operatører. Kampdag skriver den aldrig.
           if (p.new.projekt_id === aktivProjektId && typeof projektType !== 'undefined' && projektType === 'tv') {
