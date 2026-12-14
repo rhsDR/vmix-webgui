@@ -1931,7 +1931,7 @@ function _tvAfviklingHTML() {
                   : p.type === 'info' ? ((p.indhold || '').slice(0, 15) + ((p.indhold || '').length > 15 ? '…' : ''))
                   : (p.type === 'vinder' && p.navn) ? p.navn
                   : _afvTypeLabel(p.type);
-    const _pagesTxt = p.type === 'afstemning' ? ` · ${p.deltagere || 0} deltagere` : (pages > 1 ? ` · ${pages} sider` : '');
+    const _pagesTxt = p.type === 'afstemning' ? ` · ${p.deltagere || 0} ${p.deltagere === 1 ? 'deltager' : 'deltagere'}` : (pages > 1 ? ` · ${pages} sider` : '');
     // Credit: samlet tid — og nedtælling, mens rullet kører (opdateres af _crUpdateTimers, app-credits.js).
     const _crTid = (p.type === 'credit' && typeof _crTimerHTML === 'function') ? ' · ' + _crTimerHTML(p.trig) : '';
     // Egen grafik med auto-skjul (fx konfetti): samlet tid — og nedtælling, mens den kører (_ahUpdate).
@@ -1950,7 +1950,7 @@ function _tvAfviklingHTML() {
     if (p.type === 'afstemning' && isLive) {
       const n = pages - 1, trin = Math.min(_afstData(p.trig).trin || 0, n);
       inDone = trin >= n;
-      inLbl = `${Math.min(trin + 1, n)}/${n}`;
+      if (n > 0) inLbl = `${Math.min(trin + 1, n)}/${n}`;   // uden deltagere: "> IN" (deaktiveret), ikke "0/0"
     }
     // Rettefelt (dobbeltklik): sub = navn/titel/side · info = overskrift + sider · øvrige = kun køremåde.
     // Flueben "som skrevet" (ellers VERSALER i grafikken). Skriver til bufferen som de øvrige felter.
