@@ -315,6 +315,7 @@ async function _fireOneHandling(h, slotOverride) {
   // Credits IN i en makro (KUN TV — credit-grafik findes kun dér): starttid til nedtællingen.
   if (h.value === 'in' && typeof _crIsCreditTrig === 'function' && _crIsCreditTrig(h.key))
     _crMarkStart(h.key, (grafiktState[h.key] || 'out') !== 'out');
+  _ahMark(h.key, h.value);   // egen grafik med auto-skjul (fx konfetti): nedtælling i afviklingen
   await sbUpsert('settings', { projekt_id: aktivProjektId, key: h.key, value: h.value });
   grafiktState[h.key] = h.value;
 }
@@ -419,7 +420,54 @@ function _setInfoLive(slot) {
   sbUpsert('settings', { projekt_id: aktivProjektId, key: 'info_live', value: String(slot || '') }).catch(() => {});
 }
 
+// ── Nedtælling for egne grafikker med auto-skjul (KUN TV), fx konfetti ────────────────────────────────────────
+// Rækken i AFVIKLING viser den samlede tid ("Grafik · 0:30") og tæller ned, mens grafikken kører — som credits.
+// Intet skrives i databasen: hvert panel noterer selv starttiden, når grafikken går IN (eget tryk, makro, eller
+// Companion/andet panel via realtime). Felterne opdateres af credits' fælles ticker (_crUpdateTimers, app-credits.js).
+const _ahStart = {};   // trigger_key → starttid (ms)
+function _ahSek(trig) {
+  if (typeof projektType === 'undefined' || projektType !== 'tv') return 0;
+  const g = (customGrafik || []).find(x => x.trigger_key === trig);
+  if (!g || ['credit', 'sub', 'info'].includes(g.kategori)) return 0;
+  return g.auto_hide_seconds > 0 ? Number(g.auto_hide_seconds) : 0;
+}
+// IN: ny starttid — men ikke, hvis den allerede kører (et ekstra IN genstarter ikke grafikken; overlayet ignorerer
+// det, indtil auto-skjul har nulstillet det efter sek + 0,25 s). OUT: ryd.
+function _ahMark(key, value) {
+  const sek = _ahSek(key); if (!sek) return;
+  if (value === 'out') { delete _ahStart[key]; return; }
+  if (value !== 'in') return;
+  const s = _ahStart[key];
+  if (!s || Date.now() - s > sek * 1000 + 250) _ahStart[key] = Date.now();
+}
+function _ahTimerHTML(trig) {
+  return `<span class="afv-cr-tid" data-ah-trig="${esc(trig)}">${_crFmt(_ahSek(trig))}</span>`;
+}
+// Opdatér afviklingens tids-felter for disse grafikker (kaldes af _crUpdateTimers). Returnerer true, hvis én kører.
+function _ahUpdate() {
+  let anyLive = false;
+  document.querySelectorAll('.afv-cr-tid[data-ah-trig]').forEach(el => {
+    const trig = el.dataset.ahTrig, sek = _ahSek(trig);
+    const live = sek > 0 && (grafiktState[trig] || 'out') !== 'out';
+    if (!live) delete _ahStart[trig];
+    else if (!_ahStart[trig]) _ahStart[trig] = Date.now();   // IN kom, mens rækken ikke var tegnet
+    const rem = live ? _ahStart[trig] + sek * 1000 - Date.now() : null;
+    el.classList.toggle('live', live);
+    el.classList.toggle('slut', live && rem <= 10000);
+    el.textContent = _crFmt(Math.ceil((live ? Math.max(0, rem) : sek * 1000) / 1000));
+    if (!live) return;
+    anyLive = true;
+    // Intet "færdig" fra overlayet 3 s efter 0:00 (fx uden vMix): vis den som AF, som grafik_done ville.
+    if (rem < -3000) {
+      grafiktState[trig] = 'out'; delete _ahStart[trig];
+      if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
+    }
+  });
+  return anyLive;
+}
+
 async function setGrafiktTrigger(triggerKey, value) {
+  _ahMark(triggerKey, value);
   grafiktState[triggerKey] = value;
   // Info-OUT (den generiske OUT-knap) skal også nulstille den delte side-state.
   if (value === 'out' && _isTvInfoTrigger(triggerKey)) _setInfoLive('');
@@ -1798,6 +1846,8 @@ function _tvAfviklingHTML() {
     const _pagesTxt = pages > 1 ? ` · ${pages} sider` : '';
     // Credit: samlet tid — og nedtælling, mens rullet kører (opdateres af _crUpdateTimers, app-credits.js).
     const _crTid = (p.type === 'credit' && typeof _crTimerHTML === 'function') ? ' · ' + _crTimerHTML(p.trig) : '';
+    // Egen grafik med auto-skjul (fx konfetti): samlet tid — og nedtælling, mens den kører (_ahUpdate).
+    const _ahTid = (p.type !== 'credit' && p.type !== 'sub' && p.type !== 'info' && _ahSek(p.trig) > 0) ? ' · ' + _ahTimerHTML(p.trig) : '';
     // PRW-knappen viser NÆSTE trin i PREVIEW: PRW IN → (PRW 2/3 → …) → PRW OUT.
     const prvOn = _afvPrvKey === key;
     const _fix = _afvBtnFix;
@@ -1858,7 +1908,7 @@ function _tvAfviklingHTML() {
       <span class="afv-drag-handle">⠿</span>
       <div class="grafik-block-info">
         <span class="grafik-block-name">${esc(p.label)}</span>
-        ${(_subTxt || _pagesTxt) ? `<span class="grafik-block-sub afv-item-sub">${esc(_subTxt)}${_pagesTxt}${_crTid}</span>` : ''}
+        ${(_subTxt || _pagesTxt) ? `<span class="grafik-block-sub afv-item-sub">${esc(_subTxt)}${_pagesTxt}${_crTid}${_ahTid}</span>` : ''}
       </div>
       <div class="afv-item-main">
         <button class="grafik-btn-prw afv-item-prw-step${prvOn ? ' active' : ''}" style="margin-right:8px;" title="Preview: ét tryk = næste trin (PRW IN → … → PRW OUT)">${_afvPrwBtnHTML(key, pages)}</button>
@@ -2480,6 +2530,7 @@ async function _fireRaw(p, out) {
     } else {
       const _varLive = (grafiktState[trig] || 'out') !== 'out';
       grafiktState[trig] = out ? 'out' : 'in';
+      _ahMark(trig, out ? 'out' : 'in');   // egen grafik med auto-skjul (fx konfetti): nedtælling i afviklingen
       // Credits IN: starttid til nedtællingen (afvikling + Companion) — rullet varer præcis den samlede tid.
       if (!out && p.type === 'credit' && typeof _crMarkStart === 'function') _crMarkStart(trig, _varLive);
       await sbUpsert('settings', { projekt_id: aktivProjektId, key: trig, value: out ? 'out' : 'in' });

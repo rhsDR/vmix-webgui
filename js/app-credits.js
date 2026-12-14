@@ -160,6 +160,8 @@ function _crUpdateTimers() {
       if (document.getElementById('tab-grafik')?.classList.contains('active')) _debouncedRenderGrafik();
     }
   });
+  // Egne grafikker med auto-skjul (fx konfetti) deler tickeren (_ahUpdate, app-grafik.js).
+  if (typeof _ahUpdate === 'function' && _ahUpdate()) anyLive = true;
   return anyLive;
 }
 function _crTickStart() {
