@@ -1997,8 +1997,13 @@ function _tvAfviklingHTML() {
               <input class="form-input afv-afst-pct" data-afv-field="pct:${i}" value="${esc(r.pct)}" placeholder="%" inputmode="decimal">
               <span class="afv-afst-pctlbl">%</span>
             </div>`).join('')
-          + `<div class="afv-afst-rest">${_afstRestTxt(c.d)}</div>`
-          + `<button class="btn info-side-add afv-afst-ryd" title="Tøm alle procentfelter (gemmes først med GEM)">Ryd procenter</button>`;
+          // Sidste række: "Tilbage" under navnene og "Ryd procenter" under procentfelterne (højrestillet som dem).
+          + `<div class="afv-edit-row afv-afst-row afv-afst-bund">
+              <span class="afv-edit-sidelbl"></span>
+              <div class="afv-afst-rest">${_afstRestTxt(c.d)}</div>
+              <button class="btn info-side-add afv-afst-ryd" title="Tøm alle procentfelter (gemmes først med GEM)">Ryd procenter</button>
+              <span class="afv-afst-pctlbl" aria-hidden="true" style="visibility:hidden">%</span>
+            </div>`;
       } else if (ed.type === 'vinder') {
         fields = `<input class="form-input" data-afv-field="o" value="${esc(c.o)}" placeholder="Overskrift">`
           + `<input class="form-input" data-afv-field="n" value="${esc(c.n)}" placeholder="Navn">`;
