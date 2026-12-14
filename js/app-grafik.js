@@ -446,9 +446,16 @@ function _afstData(trig) { if (!afstemData[trig]) afstemData[trig] = _afstTom();
 function _afstSetFraDb(trig, value) { let v = null; try { v = JSON.parse(value || 'null'); } catch (e) {} afstemData[trig] = _afstNorm(v); }
 function _afstDeltagere(a) { return (a.d || []).filter(r => (r.navn || '').trim()); }
 function _afstN(a) { return _afstDeltagere(a).length; }
+// Sidste trin: én pr. deltager + sorteringen (top 3 op / bund 3 ned), når der er mindst 2 deltagere.
+function _afstSidste(a) { const n = _afstN(a); return n >= 2 ? n + 1 : n; }
+// Procent som tal (komma eller punktum; tomt/ugyldigt = 0) og i alt — der må højst fordeles 100 %.
+function _afstPct(x) { const v = parseFloat(String(x == null ? '' : x).replace(',', '.')); return isFinite(v) && v > 0 ? v : 0; }
+function _afstSum(d) { return Math.round((d || []).reduce((s, r) => s + _afstPct(r && r.pct), 0) * 10) / 10; }
+function _afstFmt(v) { v = Math.round(v * 10) / 10; return Number.isInteger(v) ? String(v) : v.toFixed(1).replace('.', ','); }
+function _afstRestTxt(d) { return 'Tilbage: ' + _afstFmt(Math.max(0, 100 - _afstSum(d))) + ' %'; }
 function _afstSlot(a, trin) {
   const d = _afstDeltagere(a).map(r => [r.navn.trim(), r.pct]);
-  return 'afst|' + Math.max(0, Math.min(trin, d.length)) + '|' + encodeURIComponent(JSON.stringify({ t: a.titel || '', d }));
+  return 'afst|' + Math.max(0, Math.min(trin, _afstSidste(a))) + '|' + encodeURIComponent(JSON.stringify({ t: a.titel || '', d }));
 }
 async function _afstGem(trig) {
   const a = _afstData(trig);
@@ -456,7 +463,7 @@ async function _afstGem(trig) {
 }
 // > IN / Numpad +: ude → kom på med det gemte trin (fortsætter); inde → næste trin (efter sidste: intet).
 async function _afstFire(p) {
-  const a = _afstData(p.trig), n = _afstN(a);
+  const a = _afstData(p.trig), n = _afstSidste(a);
   let trin = Math.min(a.trin || 0, n);
   if (_afvItemLive(p)) { if (trin >= n) return; trin++; }
   a.trin = trin;
@@ -1781,9 +1788,10 @@ function _tvAfviklingPool() {
             pages: ((Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || '']).filter((x, j) => j === 0 || (x || '').trim()).length });
       });
     } else if (cat === 'afstemning') {
-      // Trin: navnene (1) + én pr. udfyldt deltager. Data ligger i afstemData (settings 'afst:<trigger_key>').
+      // Trin: navnene (1) + én pr. udfyldt deltager + sorteringen. Data i afstemData (settings 'afst:<trigger_key>').
+      const _a = _afstData(g.trigger_key);
       pool.push({ ref: g.trigger_key + ':', trig: g.trigger_key, slot: '', type: cat, label: g.label, color, prv,
-        pages: 1 + _afstN(_afstData(g.trigger_key)) });
+        pages: 1 + _afstSidste(_a), deltagere: _afstN(_a) });
     } else {
       pool.push({ ref: g.trigger_key + ':', trig: g.trigger_key, slot: '', type: cat, label: g.label, color, prv });
     }
@@ -1892,7 +1900,7 @@ function _tvAfviklingHTML() {
     const _subTxt = p.type === 'sub'  ? (p.titel || '')
                   : p.type === 'info' ? ((p.indhold || '').slice(0, 15) + ((p.indhold || '').length > 15 ? '…' : ''))
                   : _afvTypeLabel(p.type);
-    const _pagesTxt = p.type === 'afstemning' ? ` · ${pages - 1} deltagere` : (pages > 1 ? ` · ${pages} sider` : '');
+    const _pagesTxt = p.type === 'afstemning' ? ` · ${p.deltagere || 0} deltagere` : (pages > 1 ? ` · ${pages} sider` : '');
     // Credit: samlet tid — og nedtælling, mens rullet kører (opdateres af _crUpdateTimers, app-credits.js).
     const _crTid = (p.type === 'credit' && typeof _crTimerHTML === 'function') ? ' · ' + _crTimerHTML(p.trig) : '';
     // Egen grafik med auto-skjul (fx konfetti): samlet tid — og nedtælling, mens den kører (_ahUpdate).
@@ -1958,6 +1966,7 @@ function _tvAfviklingHTML() {
               <input class="form-input afv-afst-pct" data-afv-field="pct:${i}" value="${esc(r.pct)}" placeholder="%" inputmode="decimal">
               <span class="afv-afst-pctlbl">%</span>
             </div>`).join('')
+          + `<div class="afv-afst-rest">${_afstRestTxt(c.d)}</div>`
           + `<button class="btn afv-afst-forfra" title="Næste IN starter forfra med navnene">↺ Forfra</button>`;
       }
       editHTML = `<div class="afv-item-edit">
@@ -2251,7 +2260,7 @@ function _afvLivePreview(key, container, page) {
     _afvPrvSig = _afvSigOf(p, msg);
     if (p.type === 'afstemning') {   // vis den viste side (trin) med de rettede navne/procenter
       if (_afvPrvKey !== key) { _afvPrvKey = key; _afvPrvPage = 1; }
-      _afvPrvPage = Math.min(Math.max(1, _afvPrvPage || 1), 1 + _afstN({ d: ed.c.d }));
+      _afvPrvPage = Math.min(Math.max(1, _afvPrvPage || 1), 1 + _afstSidste({ d: ed.c.d }));
       _tvLoadPreviewStep(p.prv, container, null, _afstPrvSlot(p, _afvPrvPage, ed.c), null);
       _afvUpdatePrwBtns(container);
       return;
@@ -2374,10 +2383,11 @@ async function _afvEditSaveNu(key, container) {
         }
       } else if (b.type === 'afstemning') {
         // Navne/procenter/titel gemmes i settings 'afst:<trig>'; trinet bevares. Fejl → det gamle tilbage.
+        if (_afstSum(b.c.d) > 100) { toast('Over 100 % i alt — ret procenterne', 'err'); return false; }
         const a = _afstData(p.trig), _prev = JSON.parse(JSON.stringify(a));
         a.titel = b.c.titel;
         a.d = b.c.d.map(r => ({ navn: r.navn || '', pct: r.pct == null ? '' : String(r.pct).trim() }));
-        a.trin = Math.min(a.trin || 0, _afstN(a));
+        a.trin = Math.min(a.trin || 0, _afstSidste(a));
         try { await _afstGem(p.trig); }
         catch (e) { afstemData[p.trig] = _prev; throw e; }
         // On air: vis de rettede navne/procenter straks (samme trin).
@@ -2709,7 +2719,14 @@ function _wireTvAfvikling(container) {
       if (isCb) ed.c[f] = inp.checked;
       else if (f.indexOf('sidetekst:') === 0) ed.c.sider[parseInt(f.split(':')[1], 10)] = inp.value;
       else if (f.indexOf('navn:') === 0) ed.c.d[parseInt(f.split(':')[1], 10)].navn = inp.value;   // afstemning
-      else if (f.indexOf('pct:') === 0) ed.c.d[parseInt(f.split(':')[1], 10)].pct = inp.value;     // afstemning
+      else if (f.indexOf('pct:') === 0) {                                                          // afstemning
+        // Højst 100 % i alt: skrives der mere, sættes feltet til det, der er tilbage.
+        const i = parseInt(f.split(':')[1], 10);
+        const andre = _afstSum(ed.c.d.filter((r, j) => j !== i));
+        if (andre + _afstPct(inp.value) > 100.00001) inp.value = _afstFmt(Math.max(0, 100 - andre));
+        ed.c.d[i].pct = inp.value;
+        const rest = el.querySelector('.afv-afst-rest'); if (rest) rest.textContent = _afstRestTxt(ed.c.d);
+      }
       else ed.c[f] = inp.value;
     };
     // Hvert felt skriver til bufferen og opdaterer PREVIEW (live, som SUBS-fanen). Info-side i → vis side i+1.
