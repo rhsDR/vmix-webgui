@@ -1997,7 +1997,8 @@ function _tvAfviklingHTML() {
               <input class="form-input afv-afst-pct" data-afv-field="pct:${i}" value="${esc(r.pct)}" placeholder="%" inputmode="decimal">
               <span class="afv-afst-pctlbl">%</span>
             </div>`).join('')
-          + `<div class="afv-afst-rest">${_afstRestTxt(c.d)}</div>`;
+          + `<div class="afv-afst-rest">${_afstRestTxt(c.d)}</div>`
+          + `<button class="btn info-side-add afv-afst-ryd" title="Tøm alle procentfelter (gemmes først med GEM)">Ryd procenter</button>`;
       } else if (ed.type === 'vinder') {
         fields = `<input class="form-input" data-afv-field="o" value="${esc(c.o)}" placeholder="Overskrift">`
           + `<input class="form-input" data-afv-field="n" value="${esc(c.n)}" placeholder="Navn">`;
@@ -2809,6 +2810,15 @@ function _wireTvAfvikling(container) {
     if (_afvItemLive(r.p)) await _fireRaw({ ...r.p, slot: _afstSlot(a, 0) }, false);
     try { await _afstGem(r.p.trig); toast('Afstemningen starter forfra', 'ok'); } catch (err) { toast('Fejl ved gem', 'err'); }
     renderGrafikTV(container);
+  }));
+  // Afstemning: Ryd procenter — tømmer alle procentfelter i rettefeltet (navnene bliver); GEM gemmer som ellers.
+  container.querySelectorAll('.afv-afst-ryd').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const el = b.closest('.afv-item'); const ed = el && _afvEdit.get(el.dataset.itemId); if (!ed || !ed.c.d) return;
+    ed.c.d.forEach(r => { r.pct = ''; });
+    const key = el.dataset.itemId;
+    renderGrafikTV(container);
+    _afvLivePreview(key, container, 0);
   }));
   container.querySelectorAll('.afv-edit-sideadd').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();

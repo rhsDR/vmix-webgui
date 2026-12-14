@@ -1620,6 +1620,7 @@
     .afv-edit-row > .form-input.afv-afst-pct { flex: 0 0 80px; text-align: right; }
     .afv-afst-pctlbl { font-size: 14px; color: #bbb; }
     .afv-afst-rest { font-size: 14px; color: #bbb; padding: 2px 0 0 26px; }
+    .btn.info-side-add.afv-afst-ryd { margin-left: 26px; }
     /* SUBS-fanens rettelse genbruger afviklingens rettefelt (.afv-item-edit) — samme udseende. */
     .sub-row.editing { flex-wrap: wrap; }
     .sub-row .afv-item-edit { padding-left: 0; }
