@@ -44,9 +44,10 @@ async function clearAllSubs() {
   const isTv = (typeof projektType !== 'undefined' && projektType === 'tv');
   // TV: det ryddede lægges i papirkurven FØR rydningen. Kampdag: tekst og logik uændret.
   if (isTv) {
-    // En sub på skærmen → stop (den ville ellers blive tømt on air). Kampdag: uændret.
-    if (typeof _vaernSlet === 'function' && !(await _vaernSlet('sub', null))) return;
     if (!confirm('Ryd ALLE subs og vMix Call-links?\n\nDe lægges i papirkurven i 7 dage.')) return;
+    // En sub på skærmen → stop (den ville ellers blive tømt on air). Tjekkes EFTER bekræftelsen, lige før rydningen
+    // (en anden kan sætte en sub på, mens spørgsmålet står åbent). Kampdag: uændret.
+    if (typeof _vaernSlet === 'function' && !(await _vaernSlet('sub', null))) return;
     if (typeof _pkLaegSubsAlle === 'function' && !(await _pkLaegSubsAlle())) return;
   } else if (!confirm('Ryd ALLE subs og vMix Calls?\n\nNavn, titel og side nulstilles for alle. Dette kan ikke fortrydes.')) return;
   // TV-projekter har INGEN kampdag-tilknytning → ryd også vMix Call-linkene. De ligger i TV's egne nøgler
@@ -411,11 +412,12 @@ async function _tvAddSub() {
   if (_inp) _inp.focus();
 }
 async function _tvDeleteSub(slot) {
-  // Det, der er på skærmen, kan ikke slettes (ellers kunne nummeret gå videre til en anden sub on air).
-  if (typeof _vaernSlet === 'function' && !(await _vaernSlet('sub', slot))) return;
   const s = subs[slot - 1];
   const hasData = s && ((s.navn || '').trim() || (s.titel || '').trim());
   if (hasData && !confirm('Slet sub ' + slot + '?')) return;
+  // Det, der er på skærmen, kan ikke slettes (ellers kunne nummeret gå videre til en anden sub on air). Tjekkes efter
+  // bekræftelsen, lige før sletningen (en anden kan sætte den på, mens spørgsmålet står åbent).
+  if (typeof _vaernSlet === 'function' && !(await _vaernSlet('sub', slot))) return;
   // Papirkurven får en udfyldt sub FØR den slettes (tom sub: intet at gendanne). Kan den ikke nås, og brugeren
   // fortryder, sker intet.
   if (hasData && typeof _pkLaegSub === 'function' && !(await _pkLaegSub(slot, s))) return;

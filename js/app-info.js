@@ -49,25 +49,23 @@ async function loadInfoBokse() {
   try {
     const rows = await sbGet('settings?select=value&key=eq.info_bokse&projekt_id=eq.' + aktivProjektId);
     const v = rows[0] && rows[0].value ? JSON.parse(rows[0].value) : [];
-    // Gamle data uden faste numre: databasens EGEN liste får numre og gemmes én gang — ikke panelets liste, der kan
-    // indeholde en åben boks med ugemt tekst (den må ikke udgives her).
-    if (Array.isArray(v) && v.length && !_infoNrOk(v)) {
-      const norm = JSON.parse(JSON.stringify(v)); _infoNr(norm);
-      v.forEach(b => { const n = b && norm.find(x => x && x.id === b.id); if (n) b.nr = n.nr; });
-      try { await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'info_bokse', value: JSON.stringify(norm.map(_infoClean)) }); } catch {}
+    // Normalisér DATABASENS egen liste (gyldigt overlay — default Master — og faste numre; gamle data uden nr får deres
+    // plads) og gem den én gang, hvis noget manglede. Ikke panelets liste: den kan indeholde en åben boks med ugemt
+    // tekst, som ikke må udgives her.
+    if (Array.isArray(v) && v.length) {
+      let aendret = !_infoNrOk(v);
+      v.forEach(b => { if (b && !INFO_OUTPUT_IDS.includes(b.output)) { b.output = 'hoved'; aendret = true; } });
+      if (aendret) {
+        _infoNr(v);
+        try { await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'info_bokse', value: JSON.stringify(v.filter(Boolean).map(_infoClean)) }); } catch {}
+      }
     }
     // Bokse, der står åbne for rettelse lokalt, beholdes med det skrevne. Ellers lukkede hvert faneskift
     // (INFO, AFVIKLING og GRAFIK SETUP genindlæser) dem og kasserede ugemte rettelser. Samme regel som realtime.
     infoBokse = _infoFletAabne(Array.isArray(v) ? v : []);
     if (typeof _afvSrcOk !== 'undefined') _afvSrcOk.info = true;   // afviklingen må synke (app-grafik.js)
-    // Normalisér: hver boks ligger altid på et gyldigt overlay (default Master).
-    let changed = false;
-    infoBokse.forEach(b => {
-      if (!INFO_OUTPUT_IDS.includes(b.output)) { b.output = 'hoved'; changed = true; }
-      // Migrér gamle bokse (kun indhold) → sider-array (side 1 = indhold).
-      if (!Array.isArray(b.sider) || !b.sider.length) b.sider = [b.indhold || ''];
-    });
-    if (changed) { try { await saveInfoBokse(); } catch {} }
+    // Migrér gamle bokse (kun indhold) → sider-array (side 1 = indhold) — kun i hukommelsen.
+    infoBokse.forEach(b => { if (b && (!Array.isArray(b.sider) || !b.sider.length)) b.sider = [b.indhold || '']; });
   } catch (e) {
     // Behold listen i hukommelsen (som grafikkerne og afviklingen): en netfejl ved faneskift må ikke tømme INFO og
     // smide åbne bokse med ugemt tekst væk. Afviklingen synker ikke info-refs, før en indlæsning er lykkedes.
@@ -290,9 +288,10 @@ function renderInfo() {
     // DISPLAY-mode: skraldespand → slet blok (rettelse åbnes med dobbeltklik).
     if (!box.editMode) {
       card.querySelector('[data-act="del"]').addEventListener('click', async () => {
-        // Det, der er på skærmen, kan ikke slettes (ellers kunne nummeret gå videre til en anden boks on air).
-        if (typeof _vaernSlet === 'function' && !(await _vaernSlet('info', box.nr))) return;
         if (!confirm('Slet denne info-boks?')) return;
+        // Det, der er på skærmen, kan ikke slettes (ellers kunne nummeret gå videre til en anden boks on air). Tjekkes
+        // efter bekræftelsen, lige før sletningen (en anden kan sætte den på, mens spørgsmålet står åbent).
+        if (typeof _vaernSlet === 'function' && !(await _vaernSlet('info', box.nr || (infoBokse.indexOf(box) + 1)))) return;
         // Papirkurven (TV) får boksen FØR den slettes; kan den ikke nås, og brugeren fortryder, sker intet.
         if (typeof _pkLaegInfo === 'function' && !(await _pkLaegInfo(box))) return;
         _infoDeleted.add(id); _infoDirty.delete(id);
@@ -346,9 +345,9 @@ function renderInfo() {
 
 async function deleteAllInfoBokse() {
   if (!infoBokse.length) return;
-  if (typeof _vaernSlet === 'function' && !(await _vaernSlet('info', null))) return;   // en boks på skærmen → stop
   // INFO findes kun i TV-projekter, så teksten nævner papirkurven.
   if (!confirm('Slet ALLE ' + infoBokse.length + ' info-bokse i dette projekt? De lægges i papirkurven i 7 dage.')) return;
+  if (typeof _vaernSlet === 'function' && !(await _vaernSlet('info', null))) return;   // en boks på skærmen → stop
   if (typeof _pkLaegInfoAlle === 'function' && !(await _pkLaegInfoAlle())) return;
   infoBokse.forEach(b => { _infoDeleted.add(b.id); _infoDirty.delete(b.id); });
   infoBokse = [];
@@ -359,13 +358,18 @@ async function deleteAllInfoBokse() {
 async function addInfoBox() {
   const id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'b' + Date.now();
   // Laveste ledige nummer (huller fyldes), men aldrig nummeret på skærmen.
-  let paa = null;
-  try { if (typeof _paaSkaermen === 'function') paa = (await _paaSkaermen()).info; } catch {}
+  const paa = typeof _paaSkaermenNr === 'function' ? await _paaSkaermenNr('info') : null;
   const nr = _infoLavesteNr(new Set(infoBokse.map(b => b && b.nr).filter(_infoNrGyldig)), paa);
   infoBokse.push({ id, nr, overskrift: '', indhold: '', sider: [''], output: 'hoved', editMode: true });
   _infoDirty.add(id);
   try { await saveInfoBokse(); } catch { toast('Fejl ved gem', 'err'); }
   renderInfo();
+  // Boksen står på sin nummer-plads (ikke nødvendigvis nederst): rul den frem og sæt markøren i overskriften (som subs).
+  const kort = [...document.querySelectorAll('#infoList [data-box]')].find(x => x.dataset.box === id);
+  if (kort) {
+    try { kort.scrollIntoView({ block: 'nearest' }); } catch {}
+    const inp = kort.querySelector('[data-field="overskrift"]'); if (inp) inp.focus();
+  }
 }
 
 // OUTPUT-valg fjernet (okt 2026): info vises nu via den indlejrede info-grafiks overlay_target + trigger

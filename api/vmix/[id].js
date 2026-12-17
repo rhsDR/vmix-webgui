@@ -44,8 +44,6 @@ function creditsSlut(settingsRaw, sek) {
   const T = Math.min(600, Math.max(10, Number(cs.sek) || Number(sek) || 30));
   return Math.round(Number(cs.t) + T * 1000);
 }
-// Samme tidspunkt som "HH:MM:SS" i dansk tid (24 t), afrundet til hele sekunder — til Companion:
-// timeDiff($(internal:time_hms), credits_slut_hms) = sekunder tilbage.
 // Info-boksenes faste numre — SAMME regel som panelet (_infoNr i js/app-info.js): et gyldigt, unikt nr beholdes;
 // mangler det (gamle data) eller er det en dublet, bruges pladsen (i+1), hvis den er ledig, ellers laveste ledige.
 function infoNumre(arr) {
@@ -59,6 +57,8 @@ function infoNumre(arr) {
   return ud;
 }
 
+// Samme tidspunkt som "HH:MM:SS" i dansk tid (24 t), afrundet til hele sekunder — til Companion:
+// timeDiff($(internal:time_hms), credits_slut_hms) = sekunder tilbage.
 function hmsCph(ms) {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Copenhagen', hour: '2-digit', minute: '2-digit',
     second: '2-digit', hourCycle: 'h23' }).format(new Date(Math.round(ms / 1000) * 1000));

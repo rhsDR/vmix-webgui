@@ -1390,8 +1390,6 @@
     .pk-link { font-size: 14px; color: #bbb; margin: 2px 0 2px 16px; word-break: break-all; }
     .pk-meta { display: flex; align-items: center; gap: 12px; font-size: 14px; color: #bbb; }
     .pk-meta .btn { margin-left: auto; }
-    .pk-valg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .pk-valg .btn-reset { margin-left: 0; }
     .credits-cols {
       display: grid;
       grid-template-columns: 1fr 1fr;

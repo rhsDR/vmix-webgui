@@ -2578,6 +2578,8 @@ async function _afvPasteInto(grpId) {
 // Indsæt en kopieret GRAFIK i GRAFIKKER-listen (dublet — bliver uden for en gruppe).
 async function _afvPasteIntoPulje() {
   if (!_afvClip || _afvClip.kind !== 'item') return;
+  // En tom blok (eller en slettet grafik) kan ikke ligge i GRAFIKKER — synken ville fjerne den igen med det samme.
+  if (!_tvAfviklingPool().some(p => p.ref === _afvClip.ref)) { toast('En tom blok kan kun ligge i en gruppe', 'err'); return; }
   afviklingPulje.push({ id: crypto.randomUUID(), ref: _afvClip.ref, mode: _afvClip.mode || '' });
   if (await saveAfviklingPulje()) toast('Indsat i hovedlisten', 'ok');   // ved fejl står "Fejl ved gem"
   renderGrafik();
@@ -2660,23 +2662,32 @@ function _afvGatherSelected(evt, container, ids) {
 // Genopbyg BÅDE GRAFIKKER-listen OG grupperne ud fra DOM efter et SortableJS-drop (flyt/omrokér mellem lister).
 // Et item identificeres på sit data-item-id (bevar mode); et nyt (ukendt id) får nyt id. Dubletter bevares.
 async function _afvRebuildFromDom(container) {
-  const oldById = {};
+  const oldById = {}, oldGrp = {};
   afviklingPulje.forEach(it => { oldById[it.id] = it; });
-  (afviklingGrupper || []).forEach(g => (g.items || []).forEach(it => { oldById[it.id] = it; }));
+  (afviklingGrupper || []).forEach(g => (g.items || []).forEach((it, i) => { oldById[it.id] = it; oldGrp[it.id] = { grpId: g.id, index: i }; }));
   const readList = listEl => {
     const arr = [];
     listEl.querySelectorAll(':scope > .afv-item').forEach(node => {
       const ref = node.dataset.ref; if (!ref) return;
       const iid = node.dataset.itemId; const old = iid && oldById[iid];
-      arr.push(old ? { id: iid, ref: old.ref, mode: old.mode || '' } : { id: crypto.randomUUID(), ref, mode: '' });
+      const it = old ? { id: iid, ref: old.ref, mode: old.mode || '' } : { id: crypto.randomUUID(), ref, mode: '' };
+      if (node.classList && node.classList.contains('afv-item-tom')) it._tom = true;
+      arr.push(it);
     });
     return arr;
   };
   const puljeEl = container.querySelector('#afv-pulje');
-  if (puljeEl) afviklingPulje = readList(puljeEl);
+  // En TOM blok kan ikke ligge i GRAFIKKER (synken fjerner den derfra igen, og så var den væk fra afviklingen) —
+  // er den trukket derop (fx med i et multi-træk), bliver den på sin gamle plads i gruppen.
+  const tilbage = [];
+  if (puljeEl) afviklingPulje = readList(puljeEl).filter(it => !(it._tom && oldGrp[it.id] && tilbage.push(it)));
   const byGrp = {};
   container.querySelectorAll('.afv-item-list[data-grp]').forEach(listEl => { byGrp[listEl.dataset.grp] = readList(listEl); });
-  (afviklingGrupper || []).forEach(g => { if (byGrp[g.id]) g.items = byGrp[g.id]; });
+  tilbage.forEach(it => { const o = oldGrp[it.id], arr = byGrp[o.grpId]; if (arr) arr.splice(Math.min(o.index, arr.length), 0, it); });
+  if (tilbage.length) toast('En tom blok kan kun ligge i en gruppe', 'err');
+  const ren = arr => arr.map(({ id, ref, mode }) => ({ id, ref, mode }));
+  afviklingPulje = ren(afviklingPulje);
+  (afviklingGrupper || []).forEach(g => { if (byGrp[g.id]) g.items = ren(byGrp[g.id]); });
   await saveAfviklingPulje(); await saveAfviklingGrupper(); renderGrafik();
 }
 // Køremåde for én kopi — kaldes fra _afvEditSave (som selv re-renderer). Returnerer false, hvis gem fejlede; så er
@@ -2928,6 +2939,8 @@ function _wireTvAfvikling(container) {
     _afvSortables.push(Sortable.create(el, {
       group: 'afv', animation: 150, handle: '.afv-drag-handle', draggable: '.afv-item',
       ghostClass: 'afv-drag-ghost', fallbackOnBody: true, swapThreshold: 0.65,
+      // En tom blok kan kun ligge i en gruppe — den kan ikke slippes i GRAFIKKER (hovedlisten).
+      onMove: evt => !(evt.to && evt.to.id === 'afv-pulje' && evt.dragged && evt.dragged.classList.contains('afv-item-tom')),
       onStart: evt => {
         const id = evt.item.dataset.itemId;
         if (_afvMultiSel.has(id) && _afvMultiSel.size > 1) {

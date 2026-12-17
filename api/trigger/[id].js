@@ -67,10 +67,6 @@ async function upsert(pid, key, value) {
   if (!res.ok) throw new Error('Supabase fejl ' + res.status);
 }
 
-// INFO step-afvikling (Companion value=step): ét kald = næste trin (off→side1→…→ud→off), som panelets
-// step-knap. Deler state med panelet via settings.info_live, så panel + Companion aldrig er ude af sync.
-// DOBBELT-GATED: kun TV-projekt OG en info-kategori grafik → kampdag kan aldrig ramme den. Kaster med
-// .code=400 ved gate-fejl (mappes til HTTP 400 af kalderen).
 // Info-boksenes faste numre — SAMME regel som panelet (_infoNr i js/app-info.js) og /api/vmix: et gyldigt, unikt nr
 // beholdes; mangler det (gamle data) eller er det en dublet, bruges pladsen (i+1), hvis den er ledig, ellers laveste.
 function infoNumre(arr) {
@@ -84,6 +80,10 @@ function infoNumre(arr) {
   return ud;
 }
 
+// INFO step-afvikling (Companion value=step): ét kald = næste trin (off→side1→…→ud→off), som panelets
+// step-knap. Deler state med panelet via settings.info_live, så panel + Companion aldrig er ude af sync.
+// DOBBELT-GATED: kun TV-projekt OG en info-kategori grafik → kampdag kan aldrig ramme den. Kaster med
+// .code=400 ved gate-fejl (mappes til HTTP 400 af kalderen).
 async function infoStep(pid, key, slotOverride, projType) {
   if (projType !== 'tv') { const e = new Error('step kun i TV-projekt'); e.code = 400; throw e; }
   let kat = '';

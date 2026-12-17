@@ -96,41 +96,40 @@ function _pkSt(keys) { return sbGet('settings?select=key,value&key=in.(' + keys.
 
 // Projektets grafikker i en kategori (trigger_key). customGrafik er kun hentet, hvis AFVIKLING/GRAFIK SETUP har været
 // åben. streng = kast ved fejl (værnet må ikke tro, at intet er på skærmen, fordi listen ikke kunne hentes).
-async function _trigsForKategori(kat, streng) {
-  if (typeof _afvSrcOk !== 'undefined' && _afvSrcOk.grafik && typeof customGrafik !== 'undefined')
-    return customGrafik.filter(g => g.kategori === kat).map(g => g.trigger_key);
-  try { return (await sbGet('projekt_grafik?projekt_id=eq.' + aktivProjektId + '&kategori=eq.' + kat + '&select=trigger_key')).map(g => g.trigger_key); }
+// udenAutoSkjul = spring grafikker med auto-skjul over: de står stadig 'in' i databasen, når de selv er gået ud.
+async function _trigsForKategori(kat, streng, udenAutoSkjul) {
+  const filt = gs => gs.filter(g => g.kategori === kat && !(udenAutoSkjul && Number(g.auto_hide_seconds) > 0)).map(g => g.trigger_key);
+  if (typeof _afvSrcOk !== 'undefined' && _afvSrcOk.grafik && typeof customGrafik !== 'undefined') return filt(customGrafik);
+  try { return filt(await sbGet('projekt_grafik?projekt_id=eq.' + aktivProjektId + '&kategori=eq.' + kat + '&select=trigger_key,kategori,auto_hide_seconds')); }
   catch (e) { if (streng) throw e; return []; }
 }
 const _pkSubTrigs = () => _trigsForKategori('sub');
 
 // ── Værn: det, der er på skærmen (KUN TV) ─────────────────────────────────────────────────────────────
-// Hvilken sub og hvilken info-boks er på skærmen LIGE NU — læst fra databasen (ét kald), ikke panelets hukommelse.
-// Sub: en sub-grafiks trigger ≠ 'out' + active_sub. Info: en info-grafiks trigger ≠ 'out' + boks-delen af info_live.
-// Kaster, hvis det ikke kan læses. { sub: N|null, info: nr|null }
-async function _paaSkaermen() {
-  if (!_pkTv()) return { sub: null, info: null };
-  const [subT, infoT] = await Promise.all([_trigsForKategori('sub', true), _trigsForKategori('info', true)]);
-  const keys = subT.concat(infoT, ['active_sub', 'info_live']);
-  const st = (await sbGet('settings?select=key,value&key=in.(' + keys.map(encodeURIComponent).join(',') + ')&projekt_id=eq.' + aktivProjektId)) || [];
+// Hvilken sub (kat 'sub') eller info-boks (kat 'info') er på skærmen LIGE NU — læst fra databasen ved handlingen, ikke
+// panelets hukommelse. Sub: en sub-grafiks trigger ≠ 'out' + active_sub. Info: en info-grafiks trigger ≠ 'out' +
+// boks-delen af info_live ("nr.side"). Grafikker med auto-skjul tæller ikke med (databasen siger 'in', også når de er
+// gået ud). Giver nummeret eller null; kaster, hvis det ikke kan læses.
+async function _paaSkaermen(kat) {
+  if (!_pkTv()) return null;
+  const trigs = await _trigsForKategori(kat, true, true);
+  if (!trigs.length) return null;   // ingen grafik i kategorien → intet på skærmen (intet opslag)
+  const noegle = kat === 'sub' ? 'active_sub' : 'info_live';
+  const st = (await sbGet('settings?select=key,value&key=in.(' + trigs.concat([noegle]).map(encodeURIComponent).join(',') + ')&projekt_id=eq.' + aktivProjektId)) || [];
   const v = k => { const r = st.find(x => x.key === k); return r ? String(r.value || '') : ''; };
-  const paa = trigs => trigs.some(k => v(k) && v(k) !== 'out');
-  return {
-    sub: paa(subT) ? (parseInt(v('active_sub'), 10) || null) : null,
-    info: paa(infoT) ? (parseInt(v('info_live').split('.')[0], 10) || null) : null,
-  };
+  if (!trigs.some(k => v(k) && v(k) !== 'out')) return null;
+  return parseInt(v(noegle).split('.')[0], 10) || null;
 }
-// Før en sletning: false (og en besked), hvis det, der slettes, er på skærmen. nr = null: "alle" (Ryd alt / Slet alle).
-// Kan det ikke læses, spørges der.
+// Lige før en sletning (efter brugerens bekræftelse): false (og en besked), hvis det, der slettes, er på skærmen.
+// nr = null: "alle" (Ryd alt / Slet alle). Kan det ikke læses, spørges der.
 async function _vaernSlet(kat, nr) {
   if (!_pkTv()) return true;
-  let p;
-  try { p = await _paaSkaermen(); }
+  let paa;
+  try { paa = await _paaSkaermen(kat); }
   catch (e) {
     console.warn('[værn] kunne ikke læse, hvad der er på skærmen:', e);
     return confirm('Kan ikke se, om ' + (kat === 'sub' ? 'subben' : 'info-boksen') + ' er på skærmen — slet alligevel?');
   }
-  const paa = p[kat];
   if (paa == null || (nr != null && paa !== Number(nr))) return true;
   const navn = kat === 'sub' ? 'Sub' : 'Info';
   toast(nr == null ? (kat === 'sub' ? 'En sub' : 'En info-boks') + ' er på skærmen (' + navn + ' ' + paa + ') — tag den af først'
@@ -138,7 +137,7 @@ async function _vaernSlet(kat, nr) {
   return false;
 }
 // Nummeret på skærmen (til valg af nummer ved oprettelse/gendannelse). Kan det ikke læses: null (reglen uden værn).
-async function _paaSkaermenNr(kat) { try { return (await _paaSkaermen())[kat]; } catch { return null; } }
+async function _paaSkaermenNr(kat) { try { return await _paaSkaermen(kat); } catch { return null; } }
 
 // ── Afviklingens placeringer ─────────────────────────────────────────────────────────────────────
 // Afviklingen fra databasen. null = nøglen findes ikke (afviklingen aldrig åbnet) → den skrives ikke.
