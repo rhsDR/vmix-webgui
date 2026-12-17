@@ -292,8 +292,9 @@ function renderInfo() {
         // Det, der er på skærmen, kan ikke slettes (ellers kunne nummeret gå videre til en anden boks on air). Tjekkes
         // efter bekræftelsen, lige før sletningen (en anden kan sætte den på, mens spørgsmålet står åbent).
         if (typeof _vaernSlet === 'function' && !(await _vaernSlet('info', box.nr || (infoBokse.indexOf(box) + 1)))) return;
-        // Papirkurven (TV) får boksen FØR den slettes; kan den ikke nås, og brugeren fortryder, sker intet.
-        if (typeof _pkLaegInfo === 'function' && !(await _pkLaegInfo(box))) return;
+        // Papirkurven (TV) får boksen FØR den slettes; kan den ikke nås, og brugeren fortryder, sker intet. Den AKTUELLE
+        // version (realtime kan have erstattet objektet med en andens rettelse, mens spørgsmålet stod åbent).
+        if (typeof _pkLaegInfo === 'function' && !(await _pkLaegInfo(infoBokse.find(b => b && b.id === id) || box))) return;
         _infoDeleted.add(id); _infoDirty.delete(id);
         infoBokse = infoBokse.filter(b => b.id !== id);
         try { await saveInfoBokse('Slettet'); } catch { toast('Fejl ved slet', 'err'); }
@@ -345,12 +346,17 @@ function renderInfo() {
 
 async function deleteAllInfoBokse() {
   if (!infoBokse.length) return;
+  // Præcis de bokse, brugeren ser og bekræfter, slettes (og lægges i papirkurven) — en boks, en anden tilføjer, mens
+  // spørgsmålet står åbent (realtime), røres ikke. Teksten (til papirkurven) tages dog fra den aktuelle version.
+  const ids = new Set(infoBokse.filter(Boolean).map(b => b.id));
   // INFO findes kun i TV-projekter, så teksten nævner papirkurven.
-  if (!confirm('Slet ALLE ' + infoBokse.length + ' info-bokse i dette projekt? De lægges i papirkurven i 7 dage.')) return;
+  if (!confirm('Slet ALLE ' + ids.size + (ids.size === 1 ? ' info-boks' : ' info-bokse') + ' i dette projekt? De lægges i papirkurven i 7 dage.')) return;
   if (typeof _vaernSlet === 'function' && !(await _vaernSlet('info', null))) return;   // en boks på skærmen → stop
-  if (typeof _pkLaegInfoAlle === 'function' && !(await _pkLaegInfoAlle())) return;
-  infoBokse.forEach(b => { _infoDeleted.add(b.id); _infoDirty.delete(b.id); });
-  infoBokse = [];
+  const slettes = infoBokse.filter(b => b && ids.has(b.id)).map(b => _infoClean(b));
+  if (typeof _pkLaegInfoAlle === 'function' && !(await _pkLaegInfoAlle(slettes))) return;
+  const slet = new Set(slettes.map(b => b.id));
+  slet.forEach(id => { _infoDeleted.add(id); _infoDirty.delete(id); });
+  infoBokse = infoBokse.filter(b => b && !slet.has(b.id));
   try { await saveInfoBokse('Alle info-bokse slettet'); } catch { toast('Fejl ved slet', 'err'); }
   renderInfo();
 }

@@ -2030,9 +2030,12 @@ function _tvAfviklingHTML() {
         </div>
       </div>`;
     }
-    if (p.tom) return `<div class="afv-item afv-item-tom${ed ? ' editing' : ''}${sel}" data-item-id="${key}" data-ref="${esc(p.ref)}" ${dataAttr} style="--g-color:${p.color}" title="${ed ? 'Dobbeltklik for at lukke (gemmer ændringer)' : 'Dobbeltklik for at udfylde'}">
+    // Tom blok: kan ikke sættes på (ingen PRW/IN), men kan altid tages AF (< OUT) — fx en sub, der blev gemt tom,
+    // mens den var på skærmen.
+    if (p.tom) return `<div class="afv-item afv-item-tom${ed ? ' editing' : ''}${sel}${live}" data-item-id="${key}" data-ref="${esc(p.ref)}" ${dataAttr} style="--g-color:${p.color}" title="${ed ? 'Dobbeltklik for at lukke (gemmer ændringer)' : 'Dobbeltklik for at udfylde'}">
       <span class="afv-drag-handle">⠿</span>
       <div class="grafik-block-info"><span class="grafik-block-name">${esc(p.label)} (tom)</span></div>
+      <div class="afv-item-main"><button class="grafik-btn-out afv-item-out" title="Sluk grafikken">&lt; OUT</button></div>
       ${editHTML}
     </div>`;
     return `<div class="afv-item${ed ? ' editing' : ''}${sel}${live}" data-item-id="${key}" data-ref="${esc(p.ref)}" ${dataAttr} style="--g-color:${p.color}" title="${ed ? 'Dobbeltklik for at lukke (gemmer ændringer)' : 'Dobbeltklik for at rette grafikken'}">
@@ -2533,7 +2536,7 @@ function _afvFireSel(out) {
   if (!_afvSel) return;
   const cont = document.getElementById('grafikList'); if (!cont) return;
   const el = [...cont.querySelectorAll('.afv-item')].find(x => x.dataset.itemId === _afvSel.itemId);
-  const r = _afvCtxFromEl(el); if (!r) return;
+  const r = _afvCtxFromEl(el, !!out); if (!r) return;   // Numpad − virker også på en tom blok; Numpad + aldrig
   if (out) _fireRaw(r.p, true);
   else _afvFireIn(r);   // samme vej som > IN-knappen (inkl. side-trin for info)
   renderGrafik();   // straks-highlight
@@ -2774,7 +2777,7 @@ function _wireTvAfvikling(container) {
   }));
   container.querySelectorAll('.afv-item-out').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
-    const r = _afvCtxFromEl(b.closest('.afv-item')); if (!r) return;
+    const r = _afvCtxFromEl(b.closest('.afv-item'), true); if (!r) return;   // OUT virker også på en tom blok
     _fireRaw(r.p, true);
     renderGrafikTV(container);
   }));

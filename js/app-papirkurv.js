@@ -234,9 +234,10 @@ async function _pkLaegInfo(box) {
   } catch (e) { console.warn('[papirkurv] afvikling ikke hentet — boksen gemmes uden placeringer', e); }
   return _pkLaeg('info', box.overskrift || '', { box: _infoClean(box), placeringer });
 }
-async function _pkLaegInfoAlle() {
+// liste = præcis de bokse, der slettes (kalderens øjebliksbillede) — ellers panelets nuværende liste.
+async function _pkLaegInfoAlle(liste) {
   if (!_pkTv()) return true;
-  const bokse = (infoBokse || []).filter(Boolean);
+  const bokse = (liste || infoBokse || []).filter(Boolean);
   if (!bokse.length) return true;
   const ids = new Set(bokse.map(b => String(b.id)));
   let placeringer = [];

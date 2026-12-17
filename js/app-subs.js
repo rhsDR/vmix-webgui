@@ -420,7 +420,8 @@ async function _tvDeleteSub(slot) {
   if (typeof _vaernSlet === 'function' && !(await _vaernSlet('sub', slot))) return;
   // Papirkurven får en udfyldt sub FØR den slettes (tom sub: intet at gendanne). Kan den ikke nås, og brugeren
   // fortryder, sker intet.
-  if (hasData && typeof _pkLaegSub === 'function' && !(await _pkLaegSub(slot, s))) return;
+  // Den AKTUELLE version af subben (realtime kan have erstattet objektet med en andens rettelse, mens spørgsmålet stod åbent).
+  if (hasData && typeof _pkLaegSub === 'function' && !(await _pkLaegSub(slot, subs[slot - 1] || s))) return;
   tvSubs = tvSubs.filter(n => n !== slot);
   // Det AKTUELLE objekt ryddes (realtime kan have erstattet det, mens papirkurven blev skrevet) — ellers kunne en ny
   // sub på samme plads åbne med den gamle tekst.
