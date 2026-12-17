@@ -1646,6 +1646,8 @@
     .afv-item.afv-live .afv-item-fire { background: #16a34a; color: #f0fdf4; }
     .afv-item:not(.afv-live) .afv-item-out { background: #dc2626; color: #fef2f2; }
     .afv-item-missing { opacity: .7; }
+    /* Tom sub/info-boks, der stadig findes: står nedtonet i sin gruppe (rettefeltet selv nedtones ikke). */
+    .afv-item-tom > .afv-drag-handle, .afv-item-tom > .grafik-block-info { opacity: .5; }
     .afv-grp.collapsed .afv-grp-head { margin-bottom: 0; }
     .afv-item-mode {
       background: #15243a; border: 1px solid #3b82f6; color: #fff;

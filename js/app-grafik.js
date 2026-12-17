@@ -87,11 +87,15 @@ async function saveAfviklingPulje() {
 // og tilføj refs der ikke er nogen steder (ny udfyldt grafik → dukker op i GRAFIKKER).
 // Returnerer true hvis GRAFIKKER-listen ændrede sig. Grupper gemmes internt (fire-and-forget) hvis de ændres.
 // Dubletter i GRAFIKKER bevares.
-function _afvSyncPulje(pool) {
+// alle = puljen med tomme (_tvAfviklingPool(true)): en sub/info-boks, der stadig FINDES, men er tømt, bliver stående i
+// sine grupper (nedtonet) — kun slettede fjernes derfra. GRAFIKKER indeholder stadig kun udfyldte.
+function _afvSyncPulje(pool, alle) {
   if (!_afvSourcesReady()) return false;   // en kilde fejlede/er ikke hentet → rør intet
+  const findes = alle || pool;
   // Sikkerhedsnet: tom pool mens der står grafik i listerne = sandsynligvis ufuldstændig load → rør intet.
-  if (!pool.length && (afviklingPulje.length || (afviklingGrupper || []).some(g => (g.items || []).length))) return false;
+  if (!findes.length && (afviklingPulje.length || (afviklingGrupper || []).some(g => (g.items || []).length))) return false;
   const poolRefs = new Set(pool.map(p => p.ref));
+  const findesRefs = new Set(findes.map(p => p.ref));
   const before = afviklingPulje.length;
   afviklingPulje = afviklingPulje.filter(it => poolRefs.has(it.ref));   // drop døde refs fra GRAFIKKER
   // Drop også døde refs fra grupperne, så en slettet/tømt grafik bare forsvinder fra afviklingen.
@@ -99,7 +103,7 @@ function _afvSyncPulje(pool) {
   (afviklingGrupper || []).forEach(g => {
     if (!Array.isArray(g.items)) return;
     const n = g.items.length;
-    g.items = g.items.filter(it => poolRefs.has(it.ref));
+    g.items = g.items.filter(it => findesRefs.has(it.ref));
     if (g.items.length !== n) _grpChanged = true;
   });
   if (_grpChanged) saveAfviklingGrupper();
@@ -294,7 +298,7 @@ async function _fireOneHandling(h, slotOverride) {
       if (!box) box = String(curBox || '');
       if (!box) return;
       const boxLive = trigLive && String(curBox) === String(box);
-      const bb = (typeof infoBokse !== 'undefined' ? infoBokse : [])[parseInt(box) - 1];
+      const bb = (typeof infoBokse !== 'undefined' ? infoBokse : []).find((b, i) => b && String(b.nr || i + 1) === String(parseInt(box)));   // fast nummer
       const _sider = (bb && Array.isArray(bb.sider) && bb.sider.length) ? bb.sider : [(bb && bb.indhold) || ''];
       const total = _sider.filter((s, i) => i === 0 || (s || '').trim()).length;
       let val, slot;
@@ -1646,7 +1650,7 @@ function _tvCompanionHTML() {
   const infoGfx = catItems('info')[0];
   if (infoGfx) {
     const bokse = (typeof infoBokse !== 'undefined' ? infoBokse : [])
-      .map((b, i) => ({ slot: i + 1, overskrift: b.overskrift || '', indhold: b.indhold || '' }))
+      .map((b, i) => ({ slot: b.nr || i + 1, overskrift: b.overskrift || '', indhold: b.indhold || '' }))   // fast nummer
       .filter(b => b.overskrift.trim() || b.indhold.trim());
     if (bokse.length) {
       html += `<div class="grafik-companion-subhead" style="margin-top:${html ? '10px' : '0'}">INFO</div>`;
@@ -1784,7 +1788,9 @@ const _AFV_CAT_COLOR = { sub: '#4a9eff', info: '#00b894', ticker: '#aa66ff', cre
 
 // Puljen af UDFYLDTE grafik-enheder i projektet (til Afvikling-rundownen): hver udfyldt sub-plads, hver
 // udfyldt info-boks, og hver credit/ticker/custom-grafik. ref = trig+':'+slot (unik id i gruppe-items).
-function _tvAfviklingPool() {
+// medTomme = true: også subs/info-bokse, der FINDES, men er tomme ({…, tom: true}) — de bliver stående (nedtonet) i
+// afviklingens grupper og kan udfyldes med dobbeltklik, men kan ikke fyres og kommer ikke i GRAFIKKER.
+function _tvAfviklingPool(medTomme) {
   const pool = [];
   const _pid = (typeof aktivProjektId !== 'undefined' ? aktivProjektId : '');
   (customGrafik || []).filter(g => g.overlay_mode === 'embed').forEach(g => {
@@ -1801,17 +1807,22 @@ function _tvAfviklingPool() {
         if (!_aktive.has(i + 1)) return;
         if ((s.navn || '').trim() || (s.titel || '').trim())
           pool.push({ ref: g.trigger_key + ':' + (i + 1), trig: g.trigger_key, slot: String(i + 1), type: 'sub', label: s.navn || ('Sub ' + (i + 1)), titel: s.titel || '', color, prv });
+        else if (medTomme)
+          pool.push({ ref: g.trigger_key + ':' + (i + 1), trig: g.trigger_key, slot: String(i + 1), type: 'sub', label: 'Sub ' + (i + 1), titel: '', color, prv, tom: true });
       });
     } else if (cat === 'info') {
       (typeof infoBokse !== 'undefined' ? infoBokse : []).forEach((b, i) => {
         const fyldt = (b.overskrift || '').trim() || (b.indhold || '').trim() || (Array.isArray(b.sider) && b.sider.some(x => (x || '').trim()));
         if (fyldt)
           // ref = STABIL boks.id (så gruppe-items ikke skrider når info-bokse slettes/omrokeres);
-          // slot = boksens NUVÆRENDE position (til fyring).
+          // slot = boksens FASTE nummer (nr) — til fyring, STEP og Companion.
           // pages = antal sider efter INFO-fanens regel (side 1 + øvrige ikke-tomme sider) → side-trin på IN/PRW.
-          pool.push({ ref: g.trigger_key + ':' + (b.id || (i + 1)), trig: g.trigger_key, slot: String(i + 1), type: 'info', label: b.overskrift || ('Info ' + (i + 1)), indhold: (b.indhold || '').trim() || ((Array.isArray(b.sider) ? b.sider : []).map(x => (x || '').trim()).find(Boolean) || ''), color, prv,
+          pool.push({ ref: g.trigger_key + ':' + (b.id || (i + 1)), trig: g.trigger_key, slot: String(b.nr || i + 1), type: 'info', label: b.overskrift || ('Info ' + (b.nr || i + 1)), indhold: (b.indhold || '').trim() || ((Array.isArray(b.sider) ? b.sider : []).map(x => (x || '').trim()).find(Boolean) || ''), color, prv,
             boxId: String(b.id || (i + 1)),
             pages: ((Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || '']).filter((x, j) => j === 0 || (x || '').trim()).length });
+        else if (medTomme)
+          pool.push({ ref: g.trigger_key + ':' + (b.id || (i + 1)), trig: g.trigger_key, slot: String(b.nr || i + 1), type: 'info', label: 'Info ' + (b.nr || i + 1), indhold: '', color, prv,
+            boxId: String(b.id || (i + 1)), pages: 1, tom: true });
       });
     } else if (cat === 'afstemning') {
       // Trin: navnene (1) + én pr. udfyldt deltager + sorteringen. Data i afstemData (settings 'afst:<trigger_key>').
@@ -1886,6 +1897,8 @@ function _tvMacroerHTML() {
 function _tvAfviklingHTML() {
   const pool = _tvAfviklingPool();
   const poolByRef = {}; pool.forEach(p => { poolByRef[p.ref] = p; });
+  const alle = _tvAfviklingPool(true);   // + tomme (kun til grupperne)
+  const alleByRef = {}; alle.forEach(p => { alleByRef[p.ref] = p; });
   const grupper = (afviklingGrupper || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
 
   // Migration (1. render efter opgradering): byg GRAFIKKER-listen fra den gamle afledte palet, så udseendet
@@ -1900,7 +1913,7 @@ function _tvAfviklingHTML() {
   }
   // GRAFIKKER er nu en EKSPLICIT liste (dubletter tilladt). Hold den synk med udfyldte grafikker: nye dukker op,
   // tømte forsvinder. Fire-and-forget gem hvis noget ændrede sig (ingen re-render → in-memory er allerede korrekt).
-  if (_afvSyncPulje(pool)) saveAfviklingPulje();
+  if (_afvSyncPulje(pool, alle)) saveAfviklingPulje();
   const puljeItems = afviklingPulje.map(it => ({ it, p: poolByRef[it.ref] })).filter(x => x.p);
 
   // Fælles række-builder (bruges af både hovedlisten og grupper). key = item.id (unik, også i puljen nu).
@@ -2017,6 +2030,11 @@ function _tvAfviklingHTML() {
         </div>
       </div>`;
     }
+    if (p.tom) return `<div class="afv-item afv-item-tom${ed ? ' editing' : ''}${sel}" data-item-id="${key}" data-ref="${esc(p.ref)}" ${dataAttr} style="--g-color:${p.color}" title="${ed ? 'Dobbeltklik for at lukke (gemmer ændringer)' : 'Dobbeltklik for at udfylde'}">
+      <span class="afv-drag-handle">⠿</span>
+      <div class="grafik-block-info"><span class="grafik-block-name">${esc(p.label)} (tom)</span></div>
+      ${editHTML}
+    </div>`;
     return `<div class="afv-item${ed ? ' editing' : ''}${sel}${live}" data-item-id="${key}" data-ref="${esc(p.ref)}" ${dataAttr} style="--g-color:${p.color}" title="${ed ? 'Dobbeltklik for at lukke (gemmer ændringer)' : 'Dobbeltklik for at rette grafikken'}">
       <span class="afv-drag-handle">⠿</span>
       <div class="grafik-block-info">
@@ -2041,7 +2059,7 @@ function _tvAfviklingHTML() {
     const items = grp.items || [];
     const collapsed = !!grp.collapsed;
     const itemRows = items.length
-      ? items.map(it => _rowHTML(poolByRef[it.ref], { key: it.id, ref: it.ref, mode: it.mode, grpId: grp.id, pulje: false })).join('')
+      ? items.map(it => _rowHTML(poolByRef[it.ref] || alleByRef[it.ref], { key: it.id, ref: it.ref, mode: it.mode, grpId: grp.id, pulje: false })).join('')
       : `<div class="grafik-v2-empty afv-grp-empty" style="margin:4px 0;">Tom gruppe — træk grafik hertil fra puljen.</div>`;
     return `<div class="afv-grp${collapsed ? ' collapsed' : ''}" data-grp-id="${grp.id}">
       <div class="afv-grp-head${_afvSelGrp === grp.id ? ' afv-grp-selected' : ''}" data-grp="${grp.id}" title="Klik = markér gruppen · træk for at flytte gruppen op/ned">
@@ -2166,10 +2184,11 @@ async function _afvToggleCollapse(id) {
 }
 // Resolvér {p, mode} fra et .afv-item-element (gruppe eller pulje). Modul-niveau, så BÅDE klik-handlere og
 // den én-gang-bundne tastatur-afvikling kan bruge den mod den levende DOM.
-function _afvCtxFromEl(el) {
+// medTomme = true: også tomme blokke (rettefeltet). Standard: kun udfyldte — så en tom blok aldrig kan fyres.
+function _afvCtxFromEl(el, medTomme) {
   if (!el) return null;
   const ref = el.dataset.ref; if (!ref) return null;
-  const p = _tvAfviklingPool().find(x => x.ref === ref); if (!p) return null;
+  const p = _tvAfviklingPool(medTomme).find(x => x.ref === ref); if (!p) return null;
   let rawMode;
   if (el.dataset.pulje === '1') { const it = afviklingPulje.find(x => x.id === el.dataset.itemId); rawMode = it ? (it.mode || '') : ''; }
   else { const g = _afvFindGrp(el.dataset.grp); const it = g && (g.items || []).find(x => x.id === el.dataset.itemId); rawMode = it ? (it.mode || '') : ''; }
@@ -2272,11 +2291,11 @@ function _afvPrvMsg(p, c) {
   }
   if (p.type === 'info') {
     const box = c ? _afvInfoBox(p) : null;
-    const bokse = (typeof infoBokse !== 'undefined' ? infoBokse : []).map(b => {
+    const bokse = (typeof infoBokse !== 'undefined' ? infoBokse : []).map((b, i) => {
       const s = (box && b === box)
         ? { overskrift: c.overskrift, sider: c.sider, indhold: c.sider[0] || '', overskrift_fri: c.overskrift_fri, indhold_fri: c.indhold_fri }
         : b;
-      return { overskrift: s.overskrift || '', indhold: s.indhold || '',
+      return { nr: b.nr || i + 1, overskrift: s.overskrift || '', indhold: s.indhold || '',   // fast nummer (grafikken slår op på nr)
                sider: (Array.isArray(s.sider) && s.sider.length) ? s.sider.slice() : [s.indhold || ''],
                overskrift_fri: !!s.overskrift_fri, indhold_fri: !!s.indhold_fri };
     });
@@ -2293,7 +2312,7 @@ function _afvLivePreview(key, container, page) {
   clearTimeout(_afvLivePrvT);
   _afvLivePrvT = setTimeout(() => {
     const ed = _afvEdit.get(key); if (!ed) return;
-    const p = _tvAfviklingPool().find(x => x.ref === ed.ref); if (!p || !p.prv) return;
+    const p = _tvAfviklingPool(true).find(x => x.ref === ed.ref); if (!p || !p.prv) return;   // også en tom, der udfyldes
     const msg = _afvPrvMsg(p, ed.c); if (!msg) return;
     const f = (container || document).querySelector('.grafik-preview-iframe');
     const warm = _prvWarm(f, p.prv);
@@ -2377,7 +2396,7 @@ function _afvContentOf(p) {
   return {};   // credits/øvrige: kun køremåde kan rettes her (indhold rettes i egne faner)
 }
 function _afvEditOpen(el) {
-  const r = _afvCtxFromEl(el); if (!r) return false;
+  const r = _afvCtxFromEl(el, true); if (!r) return false;   // også en tom blok (dobbeltklik udfylder den)
   const c = _afvContentOf(r.p);
   _afvEdit.set(el.dataset.itemId, {
     ref: r.p.ref, type: r.p.type,
@@ -2404,7 +2423,7 @@ async function _afvEditSave(key, container) {
 }
 async function _afvEditSaveNu(key, container) {
   const b = _afvEdit.get(key); if (!b) return true;
-  const p = _tvAfviklingPool().find(x => x.ref === b.ref);
+  const p = _tvAfviklingPool(true).find(x => x.ref === b.ref);   // også en tom blok, der udfyldes
   let saved = false;
   if (p && _afvEditDirty(b)) {
     try {
@@ -3119,7 +3138,7 @@ function _isTvInfoTrigger(key) {
 // selv siderne, så side 2/3 vælges ikke her. value = boks-nummeret.
 function _tvInfoSlotOpts(selected) {
   const bokse = (typeof infoBokse !== 'undefined' ? infoBokse : [])
-    .map((b, i) => ({ slot: i + 1, overskrift: b.overskrift || '',
+    .map((b, i) => ({ slot: b.nr || i + 1, overskrift: b.overskrift || '',   // fast nummer
       sider: (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''] }))
     .filter(b => b.overskrift.trim() || b.sider.some(s => (s || '').trim()));
   const opts = [`<option value="">→ Vælg ved afvikling</option>`];

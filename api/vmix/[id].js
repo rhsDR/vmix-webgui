@@ -46,6 +46,19 @@ function creditsSlut(settingsRaw, sek) {
 }
 // Samme tidspunkt som "HH:MM:SS" i dansk tid (24 t), afrundet til hele sekunder — til Companion:
 // timeDiff($(internal:time_hms), credits_slut_hms) = sekunder tilbage.
+// Info-boksenes faste numre — SAMME regel som panelet (_infoNr i js/app-info.js): et gyldigt, unikt nr beholdes;
+// mangler det (gamle data) eller er det en dublet, bruges pladsen (i+1), hvis den er ledig, ellers laveste ledige.
+function infoNumre(arr) {
+  const brugt = new Set(), ud = new Array(arr.length);
+  arr.forEach((b, i) => { const n = b && b.nr; if (Number.isInteger(n) && n >= 1 && !brugt.has(n)) { brugt.add(n); ud[i] = n; } });
+  arr.forEach((b, i) => {
+    if (ud[i]) return;
+    let n = i + 1; if (brugt.has(n)) { n = 1; while (brugt.has(n)) n++; }
+    brugt.add(n); ud[i] = n;
+  });
+  return ud;
+}
+
 function hmsCph(ms) {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Copenhagen', hour: '2-digit', minute: '2-digit',
     second: '2-digit', hourCycle: 'h23' }).format(new Date(Math.round(ms / 1000) * 1000));
@@ -200,11 +213,18 @@ export default async function handler(req, res) {
     const _infoRow = settingsRaw.find(r => r.key === 'info_bokse');
     let _infoArr = [];
     try { _infoArr = _infoRow && _infoRow.value ? JSON.parse(_infoRow.value) : []; } catch {}
+    const _tvInfo = projekt.type === 'tv';
+    const _infoNumre = infoNumre(Array.isArray(_infoArr) ? _infoArr : []);
     json.info = Array.isArray(_infoArr)
-      ? _infoArr.map(b => ({ overskrift: b.overskrift || '', indhold: b.indhold || '',
+      ? _infoArr.map((b, i) => Object.assign(
+          // KUN TV: boksens faste nummer (info-grafikken og Companion slår op på det). Kampdag: uændret svar.
+          _tvInfo ? { nr: _infoNumre[i] } : {},
+          { overskrift: b.overskrift || '', indhold: b.indhold || '',
           overskrift_fri: !!b.overskrift_fri, indhold_fri: !!b.indhold_fri,
           sider: (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''], output: b.output || '' }))
       : [];
+    // KUN TV: overskriften pr. fast nummer (I{nr}_o), så en Companion-knap kan vise navnet for sit nummer — som S{n}_n.
+    if (_tvInfo) json.info.forEach(b => { json[`I${b.nr}_o`] = b.overskrift; });
 
     // CDN-cache (Vercel) pr. projekt: Companion poller hvert 5. sek + grafik-loads deler ét DB-svar i
     // stedet for 7 queries pr. kald. SWR serverer cache straks og fornyer i baggrunden. Live-opdatering

@@ -158,10 +158,11 @@
     <li>Skriv navn + titel. <b>Klik</b> på en række for at markere den (orange kant). Vil du rette en eksisterende sub, så <b>dobbeltklik</b> på rækken.</li>
     <li>Vælg side i <b>dropdown-menuen</b> ved siden af felterne (<b>Venstre side</b> / <b>Højre side</b>) — grafikken spejlvendes til den side, men teksten forbliver læsbar. Rækken viser bagefter den valgte side som VENSTRE eller HØJRE.</li>
     <li>Navnet får automatisk stort forbogstav i hvert ord; <b>titlen gemmes præcis som du skriver den</b>. På skærmen vises begge med <b>VERSALER</b> — sæt flueben i <b>"Som skrevet"</b> under Navn eller Titel for at vise netop det felt som skrevet (fx med små bogstaver).</li>
-    <li>Tryk <b>GEM</b> — feltet bliver stående åbent, så du kan rette videre. <b>Dobbeltklik</b> på rækken igen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>RYD</b> tømmer felterne og fjerner fluebenene "Som skrevet". <b>🗑</b> ud for en række fjerner den sub-plads igen — en udfyldt sub lægges i <a href="#papirkurv">papirkurven</a>.</li>
+    <li>Tryk <b>GEM</b> — feltet bliver stående åbent, så du kan rette videre. <b>Dobbeltklik</b> på rækken igen lukker den og <b>gemmer automatisk</b>, hvis du har ændret noget. <b>RYD</b> tømmer felterne og fjerner fluebenene "Som skrevet". <b>🗑</b> ud for en række fjerner den sub-plads igen — en udfyldt sub lægges i <a href="#papirkurv">papirkurven</a>. En sub, der er <b>på skærmen</b>, kan ikke slettes — tag den af først.</li>
     <li>Fejler gemmet (fx ved netudfald), får du en rød besked, og feltet bliver stående åbent med det, du har skrevet — tryk <b>GEM</b> eller dobbeltklik igen for at prøve igen. Det gælder alle rettefelter (SUBS, INFO, TICKER, CREDITS og AFVIKLING).</li>
   </ol>
   <div class="box tip">Side-valget (venstre/højre) opdateres også live hos andre operatører og på overlayet — ingen genindlæsning nødvendig.</div>
+  <div class="box tip"><b>Faste numre.</b> En sub beholder sit nummer. Sletter du en sub, bliver der et hul, som den næste nye sub bruger — ingen andre skifter nummer, så Companion-knapperne 1, 2, 3 … bliver ved med at passe.</div>
 
   <h3>Preview-vindue</h3>
   <p>Til højre i SUBS-fanen er et <b>preview-vindue</b> der viser din sub i projektets sub-grafik. <b>Klik på en sub</b> for at se den — og mens du <b>retter</b> en sub (dobbeltklik), opdateres preview'et <b>live mens du skriver</b>. Preview'et er kun til dig: det rører aldrig det der er på skærmen (on air).</p>
@@ -176,16 +177,16 @@
   <p>Gå i <b>AFVIKLING</b>-fanen. Hver sub er en blok med <span class="btn in">&gt; IN</span> (sætter på) og <span class="btn out">&lt; OUT</span> (tager af).</p>
 
   <h3>Ryd alt</h3>
-  <p>Knappen <b>Ryd alt</b> øverst i SUBS-fanen nulstiller <b>alle</b> subs (navn, titel, side og "Som skrevet") <b>og</b> alle vMix Call-links i projektet på én gang.</p>
+  <p>Knappen <b>Ryd alt</b> øverst i SUBS-fanen nulstiller <b>alle</b> subs (navn, titel, side og "Som skrevet") <b>og</b> alle vMix Call-links i projektet på én gang. Er en sub på skærmen, stopper <b>Ryd alt</b> — tag den af først. De tømte subs bliver stående nedtonet i afviklingens grupper.</p>
   <div class="box warn">I TV-projekter lægges det ryddede i <b>papirkurven</b> i 7 dage (se nedenfor). I Kampdag kan <b>Ryd alt</b> ikke fortrydes. Den rører kun det aktuelle projekt — andre projekter påvirkes ikke.</div>
 
   <h3 id="papirkurv">Papirkurven (TV)</h3>
   <p>I TV-projekter lægges det, du sletter i SUBS, INFO og CREDITS, i <b>papirkurven</b> i 7 dage — fælles for alle operatører. Tryk <b>🗑 Papirkurv ▾</b> øverst i fanen for at se de slettede blokke, og tryk <b>↺ Gendan</b>.</p>
   <ul>
     <li>Subs og info-bokse kommer tilbage på deres pladser i <b>AFVIKLING</b> (også i grupperne).</li>
-    <li>En sub kommer tilbage på sin gamle plads. Er pladsen taget af en anden sub, kommer den på første ledige plads, og beskeden siger hvilken.</li>
-    <li>Info-bokse har numre efter deres plads i listen. Er listen ændret, siden boksen blev slettet, vælger du <b>gamle plads</b> (boksene efter rykker ét ned) eller <b>sidst i listen</b> (ingen andre skifter nummer).</li>
-    <li><b>Ryd alt</b> gendanner kun de subs og vMix Call-links, der stadig er tomme.</li>
+    <li>En sub eller info-boks kommer tilbage på sit <b>gamle nummer</b>. Er nummeret taget i mellemtiden, får den det laveste ledige nummer, og beskeden siger hvilket (fx "Gendannet som sub 5"). Ingen andre skifter nummer.</li>
+    <li>Det nummer, der er på skærmen, bruges aldrig af en gendannet blok.</li>
+    <li><b>Ryd alt</b> lægger hver sub tilbage på sit nummer. Er nummeret udfyldt igen, får den gamle tekst et nyt nummer (nederst i hovedlisten i AFVIKLING), så intet går tabt. vMix Call-links kommer kun tilbage, hvor feltet er tomt.</li>
   </ul>
 </section>
 
@@ -202,6 +203,8 @@
   <ul>
     <li><b>🗑</b> på en boks fjerner den enkelte boks — den lægges i <a href="#papirkurv">papirkurven</a>.</li>
     <li><b>✕ Slet alle</b> øverst fjerner alle info-bokse i projektet — de lægges også i papirkurven.</li>
+    <li><b>Faste numre:</b> hver boks har et fast nummer (INFO 1, INFO 2 …), som STEP, Companion "Info N" og makroer bruger. Sletter du en boks, bliver der et hul, som den næste nye boks bruger — ingen andre skifter nummer.</li>
+    <li>En boks, der er <b>på skærmen</b>, kan ikke slettes — tag den af først. Det gælder også <b>✕ Slet alle</b>.</li>
   </ul>
   <h3>Flere sider (lang tekst)</h3>
   <p>Er der mere tekst end der kan være på én skærm, så klik <b>＋ Tilføj side</b> inde i boksen (op til 5 sider). Hver side er sit eget 3-linjers felt med egen tegntæller.</p>
@@ -264,7 +267,7 @@
     <li>Under navnet står en kort undertekst: <b>titlen</b> for en sub, de <b>første 15 tegn af indholdet</b> for en info-boks, og <b>typen</b> (Ticker / Credit / Grafik) for resten.</li>
     <li><b>Credits</b> har altid en <b>limegrøn</b> kant i venstre side, så de ikke forveksles med info.</li>
   </ul>
-  <div class="box tip"><b>Slettet grafik forsvinder af sig selv.</b> Sletter du en sub eller info-boks — eller tømmer den helt — forsvinder den automatisk fra hele afviklingen, også fra grupperne. Du skal ikke fjerne den manuelt. Fylder du den igen, dukker den op i hovedlisten (ikke tilbage i gruppen).</div>
+  <div class="box tip"><b>Slettet grafik forsvinder af sig selv.</b> Sletter du en sub eller info-boks, forsvinder den automatisk fra hele afviklingen, også fra grupperne. <b>Tømmer</b> du den (fx med RYD eller <b>Ryd alt</b>), bliver den stående <b>nedtonet</b> som "Sub 3 (tom)" i sine grupper — den kan ikke sættes på, men du kan <b>dobbeltklikke</b> og udfylde den direkte i afviklingen. Udfyldt igen står den på samme plads. Tomme blokke vises ikke i hovedlisten; <kbd>Delete</kbd> fjerner en tom blok fra gruppen.</div>
 
   <h4>Afvikl fra tastaturet</h4>
   <p>Står du i AFVIKLING-fanen, kan du køre hele rundownen uden musen:</p>
@@ -396,7 +399,8 @@
   <p>Du kan styre grafik fra Bitfocus Companion med faste links. Panelet genererer dem (<b>GRAFIK SETUP → COMPANION</b>) — kopiér linket ind i en "Generic HTTP"-knap. Både <b>POST</b> og <b>GET</b> virker.</p>
   <ul>
     <li><b>Sub på en bestemt plads:</b> linket har <code>&amp;slot=</code> til sidst — sæt pladsens nummer ind (fx <code>&amp;slot=3</code>).</li>
-    <li><b>Info i trin (step):</b> info-links bruger <code>&amp;value=step&amp;slot=…</code> — ét tryk = næste trin (side 1 → side 2 → … → ud → forfra) på den valgte boks. Så walker én fysisk knap hele info-boksen.</li>
+    <li><b>Info i trin (step):</b> info-links bruger <code>&amp;value=step&amp;slot=…</code> — ét tryk = næste trin (side 1 → side 2 → … → ud → forfra) på den valgte boks. Så walker én fysisk knap hele info-boksen. <code>slot</code> er boksens <b>faste nummer</b> (INFO-fanen), så knappen rammer samme boks, selv om andre bokse slettes.</li>
+    <li><b>Navn på en knap:</b> knappen er ligeglad med indholdet — den rammer et nummer. Vil du vise navnet for nummeret på knappen, så brug fx <code>jsonpath($(custom:vmix_Proj_2_DATA), '$[0].S3_n')</code> (sub 3's navn) eller <code>jsonpath($(custom:vmix_Proj_2_DATA), '$[0].I3_o')</code> (info 3's overskrift).</li>
     <li><b>Makro:</b> link med <code>&amp;macro=…</code>. Har makroen et sub/info-trin der skal vælge plads, sæt også <code>&amp;slot=</code>-nummeret.</li>
     <li>Companion viser også feedback (fx den aktive sub) — det kan være op til ~5 sek forsinket, hvilket er normalt.</li>
   </ul>

@@ -12,10 +12,50 @@ const INFO_OUTPUT_IDS = INFO_OUTPUTS.map(o => o[0]);
 // Maks tegn i info-indhold ≈ 3 linjer i grafikken (boksen er ~1100px bred ved 26px versaler).
 const INFO_INDHOLD_MAX = 195;
 
+// ── Faste info-numre (feltet nr) ──
+// Hver boks har et fast nummer (som subs): STEP, Companion "Info N", makroer og info-grafikken slår boksen op på nr.
+// En sletning efterlader et hul (ingen andre skifter nummer); en ny boks tager laveste ledige nummer.
+// Overgang: bokse uden nr får deres plads (i+1), så intet ændrer sig den første dag. Listen holdes sorteret efter nr.
+const _infoNrGyldig = n => Number.isInteger(n) && n >= 1;
+function _infoNrOk(list) {
+  const set = new Set();
+  return (list || []).every(b => b && _infoNrGyldig(b.nr) && !set.has(b.nr) && set.add(b.nr));
+}
+// Laveste ledige nummer, der ikke er brugt (og ikke står i `undtag`, fx nummeret på skærmen).
+function _infoLavesteNr(brugt, undtag) {
+  let n = 1; while (brugt.has(n) || (undtag != null && n === undtag)) n++;
+  return n;
+}
+// Giv bokse uden (eller med dublet-) nummer et nummer og sortér efter nr. Returnerer true, hvis noget blev ændret.
+function _infoNr(list) {
+  if (!Array.isArray(list)) return false;
+  let aendret = false;
+  const brugt = new Set(), mangler = [];
+  list.forEach((b, i) => {
+    if (!b) return;
+    if (_infoNrGyldig(b.nr) && !brugt.has(b.nr)) brugt.add(b.nr); else mangler.push([b, i]);
+  });
+  mangler.forEach(([b, i]) => {
+    b.nr = !brugt.has(i + 1) ? i + 1 : _infoLavesteNr(brugt);
+    brugt.add(b.nr); aendret = true;
+  });
+  const foer = list.map(b => b && b.id).join('|');
+  list.sort((a, b) => ((a && a.nr) || 0) - ((b && b.nr) || 0));
+  if (list.map(b => b && b.id).join('|') !== foer) aendret = true;
+  return aendret;
+}
+
 async function loadInfoBokse() {
   try {
     const rows = await sbGet('settings?select=value&key=eq.info_bokse&projekt_id=eq.' + aktivProjektId);
     const v = rows[0] && rows[0].value ? JSON.parse(rows[0].value) : [];
+    // Gamle data uden faste numre: databasens EGEN liste får numre og gemmes én gang — ikke panelets liste, der kan
+    // indeholde en åben boks med ugemt tekst (den må ikke udgives her).
+    if (Array.isArray(v) && v.length && !_infoNrOk(v)) {
+      const norm = JSON.parse(JSON.stringify(v)); _infoNr(norm);
+      v.forEach(b => { const n = b && norm.find(x => x && x.id === b.id); if (n) b.nr = n.nr; });
+      try { await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'info_bokse', value: JSON.stringify(norm.map(_infoClean)) }); } catch {}
+    }
     // Bokse, der står åbne for rettelse lokalt, beholdes med det skrevne. Ellers lukkede hvert faneskift
     // (INFO, AFVIKLING og GRAFIK SETUP genindlæser) dem og kasserede ugemte rettelser. Samme regel som realtime.
     infoBokse = _infoFletAabne(Array.isArray(v) ? v : []);
@@ -45,6 +85,7 @@ function _infoFletAabne(remote) {
   const lokale = new Map((Array.isArray(infoBokse) ? infoBokse : []).filter(b => b && b.editMode).map(b => [b.id, b]));
   const ud = remote.map(rb => (rb && lokale.get(rb.id)) || rb);
   lokale.forEach((lb, id) => { if (_infoDirty.has(id) && !ud.some(b => b && b.id === id)) ud.push(lb); });
+  _infoNr(ud);   // faste numre + sorteret efter nr (også for lister fra realtime og papirkurven)
   return ud;
 }
 
@@ -69,11 +110,14 @@ async function saveInfoBokse(okMsg) {
           if (_infoDirty.has(rb.id) && mine.has(rb.id)) { out.push(mine.get(rb.id)); return; } // min version vinder
           out.push(rb);                                                        // andres/urørt → behold remote
         });
-        infoBokse.forEach(b => { if (!seen.has(b.id) && !_infoDeleted.has(b.id)) out.push(b); }); // mine nye bokse
+        infoBokse.forEach(b => { if (!seen.has(b.id) && !_infoDeleted.has(b.id)) out.push(b); }); // mine nye bokse (sidst)
         infoBokse = out;
       }
     } catch {}
   }
+  // Faste numre + sorteret efter nr. Har en anden tilføjet en boks med samme nummer imens (to "＋ Tilføj" samtidig),
+  // beholder den andens boks nummeret (den står først), og min nye får det næste ledige — aldrig to med samme nummer.
+  _infoNr(infoBokse);
   await sbUpsert('settings', { projekt_id: aktivProjektId, key: 'info_bokse', value: JSON.stringify(infoBokse.map(_infoClean)) });
   _infoDirty.clear(); _infoDeleted.clear();
   if (okMsg) toast(okMsg, 'ok');
@@ -83,7 +127,7 @@ async function saveInfoBokse(okMsg) {
 // (Bruges også af papirkurven, så en gendannet boks har præcis samme felter.)
 function _infoClean(b) {
   return {
-    id: b.id, overskrift: b.overskrift || '', indhold: b.indhold || '',
+    id: b.id, nr: b.nr, overskrift: b.overskrift || '', indhold: b.indhold || '',
     overskrift_fri: !!b.overskrift_fri, indhold_fri: !!b.indhold_fri,   // "Som skrevet" (ellers VERSALER)
     sider: (Array.isArray(b.sider) && b.sider.length) ? b.sider : [b.indhold || ''], output: b.output || 'hoved'
   };
@@ -145,7 +189,7 @@ function _infoBoxDisplay(b, idx) {
     <div class="ticker-block" style="margin-bottom:14px;" data-box="${b.id}">
       <div class="ticker-body" style="display:block;">
         <div style="position:relative;text-align:center;padding:0 56px;margin-bottom:6px;">
-          <span class="ticker-num" style="vertical-align:middle;">INFO ${idx + 1}</span>
+          <span class="ticker-num" style="vertical-align:middle;">INFO ${b.nr || idx + 1}</span>
           <span style="font-size:19px;font-weight:700;color:${b.overskrift ? '#f3f3f3' : '#777'};margin-left:10px;vertical-align:middle;">${esc(b.overskrift || '(uden overskrift)')}</span>
           <div style="position:absolute;top:-2px;right:0;display:flex;gap:2px;">
             <button class="icon-btn" data-act="del" title="Slet">🗑</button>
@@ -178,7 +222,7 @@ function _infoBoxEdit(b, idx) {
     <div class="ticker-block" style="margin-bottom:14px;" data-box="${b.id}">
       <div class="ticker-body" style="display:block;">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-          <span class="ticker-num">INFO ${idx + 1}</span>
+          <span class="ticker-num">INFO ${b.nr || idx + 1}</span>
         </div>
         <div class="edit-grid" style="margin-bottom:6px;">
           <div class="form-group span2">
@@ -246,6 +290,8 @@ function renderInfo() {
     // DISPLAY-mode: skraldespand → slet blok (rettelse åbnes med dobbeltklik).
     if (!box.editMode) {
       card.querySelector('[data-act="del"]').addEventListener('click', async () => {
+        // Det, der er på skærmen, kan ikke slettes (ellers kunne nummeret gå videre til en anden boks on air).
+        if (typeof _vaernSlet === 'function' && !(await _vaernSlet('info', box.nr))) return;
         if (!confirm('Slet denne info-boks?')) return;
         // Papirkurven (TV) får boksen FØR den slettes; kan den ikke nås, og brugeren fortryder, sker intet.
         if (typeof _pkLaegInfo === 'function' && !(await _pkLaegInfo(box))) return;
@@ -300,6 +346,7 @@ function renderInfo() {
 
 async function deleteAllInfoBokse() {
   if (!infoBokse.length) return;
+  if (typeof _vaernSlet === 'function' && !(await _vaernSlet('info', null))) return;   // en boks på skærmen → stop
   // INFO findes kun i TV-projekter, så teksten nævner papirkurven.
   if (!confirm('Slet ALLE ' + infoBokse.length + ' info-bokse i dette projekt? De lægges i papirkurven i 7 dage.')) return;
   if (typeof _pkLaegInfoAlle === 'function' && !(await _pkLaegInfoAlle())) return;
@@ -311,7 +358,11 @@ async function deleteAllInfoBokse() {
 
 async function addInfoBox() {
   const id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'b' + Date.now();
-  infoBokse.push({ id, overskrift: '', indhold: '', sider: [''], output: 'hoved', editMode: true });
+  // Laveste ledige nummer (huller fyldes), men aldrig nummeret på skærmen.
+  let paa = null;
+  try { if (typeof _paaSkaermen === 'function') paa = (await _paaSkaermen()).info; } catch {}
+  const nr = _infoLavesteNr(new Set(infoBokse.map(b => b && b.nr).filter(_infoNrGyldig)), paa);
+  infoBokse.push({ id, nr, overskrift: '', indhold: '', sider: [''], output: 'hoved', editMode: true });
   _infoDirty.add(id);
   try { await saveInfoBokse(); } catch { toast('Fejl ved gem', 'err'); }
   renderInfo();

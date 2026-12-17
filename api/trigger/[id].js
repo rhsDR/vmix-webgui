@@ -71,6 +71,19 @@ async function upsert(pid, key, value) {
 // step-knap. Deler state med panelet via settings.info_live, så panel + Companion aldrig er ude af sync.
 // DOBBELT-GATED: kun TV-projekt OG en info-kategori grafik → kampdag kan aldrig ramme den. Kaster med
 // .code=400 ved gate-fejl (mappes til HTTP 400 af kalderen).
+// Info-boksenes faste numre — SAMME regel som panelet (_infoNr i js/app-info.js) og /api/vmix: et gyldigt, unikt nr
+// beholdes; mangler det (gamle data) eller er det en dublet, bruges pladsen (i+1), hvis den er ledig, ellers laveste.
+function infoNumre(arr) {
+  const brugt = new Set(), ud = new Array(arr.length);
+  arr.forEach((b, i) => { const n = b && b.nr; if (Number.isInteger(n) && n >= 1 && !brugt.has(n)) { brugt.add(n); ud[i] = n; } });
+  arr.forEach((b, i) => {
+    if (ud[i]) return;
+    let n = i + 1; if (brugt.has(n)) { n = 1; while (brugt.has(n)) n++; }
+    brugt.add(n); ud[i] = n;
+  });
+  return ud;
+}
+
 async function infoStep(pid, key, slotOverride, projType) {
   if (projType !== 'tv') { const e = new Error('step kun i TV-projekt'); e.code = 400; throw e; }
   let kat = '';
@@ -98,12 +111,14 @@ async function infoStep(pid, key, slotOverride, projType) {
   if (!box) box = String(curBox || '');
   if (!box) { const e = new Error('ingen boks valgt — brug ?slot=<boks>'); e.code = 400; throw e; }
 
-  // Antal sider i boksen (fra settings.info_bokse JSON; boks N = index N-1), samme filter som panelet.
+  // Antal sider i boksen (fra settings.info_bokse JSON; boks N = boksen med det faste nummer N — gamle data uden
+  // nummer: plads N), samme filter som panelet.
   let total = 1;
   try {
     const br = await sbGet(`settings?projekt_id=eq.${encodeURIComponent(pid)}&key=eq.info_bokse&limit=1&select=value`);
     const arr = br[0]?.value ? JSON.parse(br[0].value) : [];
-    const bb = Array.isArray(arr) ? arr[parseInt(box) - 1] : null;
+    const nr = Array.isArray(arr) ? infoNumre(arr) : [];
+    const bb = Array.isArray(arr) ? arr.find((b, i) => String(nr[i]) === String(parseInt(box))) : null;
     const sider = (bb && Array.isArray(bb.sider) && bb.sider.length) ? bb.sider : [(bb && bb.indhold) || ''];
     total = sider.filter((s, i) => i === 0 || (s || '').trim()).length || 1;
   } catch {}

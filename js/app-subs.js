@@ -44,6 +44,8 @@ async function clearAllSubs() {
   const isTv = (typeof projektType !== 'undefined' && projektType === 'tv');
   // TV: det ryddede lægges i papirkurven FØR rydningen. Kampdag: tekst og logik uændret.
   if (isTv) {
+    // En sub på skærmen → stop (den ville ellers blive tømt on air). Kampdag: uændret.
+    if (typeof _vaernSlet === 'function' && !(await _vaernSlet('sub', null))) return;
     if (!confirm('Ryd ALLE subs og vMix Call-links?\n\nDe lægges i papirkurven i 7 dage.')) return;
     if (typeof _pkLaegSubsAlle === 'function' && !(await _pkLaegSubsAlle())) return;
   } else if (!confirm('Ryd ALLE subs og vMix Calls?\n\nNavn, titel og side nulstilles for alle. Dette kan ikke fortrydes.')) return;
@@ -386,8 +388,10 @@ async function saveTvSubs(okMsg) {
   } catch { toast('Fejl ved gem', 'err'); }
 }
 async function _tvAddSub() {
-  let slot = 1; const used = new Set(tvSubs);     // laveste frie nummer (genbrug huller), intet loft
-  while (used.has(slot)) slot++;
+  // Laveste frie nummer (genbrug huller), intet loft — men aldrig nummeret på skærmen.
+  const paa = typeof _paaSkaermenNr === 'function' ? await _paaSkaermenNr('sub') : null;
+  let slot = 1; const used = new Set(tvSubs);
+  while (used.has(slot) || slot === paa) slot++;
   tvSubs.push(slot);
   _ensureSubsPadded();
   // Opret en tom række for den nye plads, så saveSubRow's PATCH rammer en eksisterende række ved første gem.
@@ -407,6 +411,8 @@ async function _tvAddSub() {
   if (_inp) _inp.focus();
 }
 async function _tvDeleteSub(slot) {
+  // Det, der er på skærmen, kan ikke slettes (ellers kunne nummeret gå videre til en anden sub on air).
+  if (typeof _vaernSlet === 'function' && !(await _vaernSlet('sub', slot))) return;
   const s = subs[slot - 1];
   const hasData = s && ((s.navn || '').trim() || (s.titel || '').trim());
   if (hasData && !confirm('Slet sub ' + slot + '?')) return;
