@@ -2662,6 +2662,59 @@ function _afvGatherSelected(evt, container, ids) {
   let prev = anchor;
   for (let i = k + 1; i < nodes.length; i++) { parent.insertBefore(nodes[i], prev.nextSibling); prev = nodes[i]; }   // efter ankeret
 }
+// ── Træk ned i en LUKKET gruppe ──
+// En lukket gruppes liste er skjult, så SortableJS kan ikke slippe noget i den. Mens der trækkes, følger panelet selv
+// markøren: står den over en lukket gruppe, markeres gruppen (.afv-drop-maal), og slippes blokken dér, flyttes den
+// (eller de markerede) i data til nederst i gruppen, som forbliver lukket. SortableJS flytter intet i det tilfælde, så
+// intet på skærmen rykker sig under trækket. Virker med browserens træk (dragover) og SortableJS' fallback (mus/touch).
+let _afvLukketMaal = null, _afvTraekLyt = null;
+function _afvMarkerLukket(container, x, y) {
+  let maal = null;
+  if (x != null && y != null) container.querySelectorAll('.afv-grp.collapsed').forEach(g => {
+    const r = g.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) maal = g.dataset.grpId;
+  });
+  _afvLukketMaal = maal;
+  container.querySelectorAll('.afv-grp.collapsed').forEach(g => g.classList.toggle('afv-drop-maal', g.dataset.grpId === maal));
+  container.classList.toggle('afv-lukket-aktiv', !!maal);   // skjul SortableJS' pladsholder, mens en lukket gruppe er målet
+}
+function _afvTraekStart(container) {
+  _afvTraekSlut(container);
+  _afvTraekLyt = e => {
+    const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    if (t && t.clientX != null) _afvMarkerLukket(container, t.clientX, t.clientY);
+  };
+  ['dragover', 'pointermove', 'mousemove', 'touchmove'].forEach(n => document.addEventListener(n, _afvTraekLyt, { passive: true }));
+}
+// Stop sporingen; giver id'et på den lukkede gruppe, blokken slippes i (eller null).
+function _afvTraekSlut(container) {
+  if (_afvTraekLyt) ['dragover', 'pointermove', 'mousemove', 'touchmove'].forEach(n => document.removeEventListener(n, _afvTraekLyt, { passive: true }));
+  _afvTraekLyt = null;
+  const maal = _afvLukketMaal; _afvLukketMaal = null;
+  if (container) {
+    container.querySelectorAll('.afv-grp.afv-drop-maal').forEach(g => g.classList.remove('afv-drop-maal'));
+    container.classList.remove('afv-lukket-aktiv');
+  }
+  return maal;
+}
+// Flyt items (id'er, i rækkefølge) fra GRAFIKKER/grupperne til NEDERST i gruppen grpId — i data (ikke fra skærmen).
+async function _afvFlytTilGruppe(ids, grpId) {
+  const g = _afvFindGrp(grpId); if (!g) return;
+  const flyt = [];
+  (ids || []).forEach(id => {
+    const i = afviklingPulje.findIndex(x => x.id === id);
+    if (i >= 0) { flyt.push(afviklingPulje.splice(i, 1)[0]); return; }
+    (afviklingGrupper || []).some(gr => {
+      const j = (gr.items || []).findIndex(x => x.id === id);
+      if (j >= 0) { flyt.push(gr.items.splice(j, 1)[0]); return true; }
+      return false;
+    });
+  });
+  if (!flyt.length) { renderGrafik(); return; }
+  if (!Array.isArray(g.items)) g.items = [];
+  g.items.push(...flyt);
+  await saveAfviklingPulje(); await saveAfviklingGrupper(); renderGrafik();
+}
 // Genopbyg BÅDE GRAFIKKER-listen OG grupperne ud fra DOM efter et SortableJS-drop (flyt/omrokér mellem lister).
 // Et item identificeres på sit data-item-id (bevar mode); et nyt (ukendt id) får nyt id. Dubletter bevares.
 async function _afvRebuildFromDom(container) {
@@ -2945,6 +2998,7 @@ function _wireTvAfvikling(container) {
       // En tom blok kan kun ligge i en gruppe — den kan ikke slippes i GRAFIKKER (hovedlisten).
       onMove: evt => !(evt.to && evt.to.id === 'afv-pulje' && evt.dragged && evt.dragged.classList.contains('afv-item-tom')),
       onStart: evt => {
+        _afvTraekStart(container);   // følg markøren: en LUKKET gruppe kan også tage imod (se _afvTraekStart)
         const id = evt.item.dataset.itemId;
         if (_afvMultiSel.has(id) && _afvMultiSel.size > 1) {
           _afvDragIds = _afvOrderedItemIds(container).filter(x => _afvMultiSel.has(x));   // multi-træk
@@ -2957,6 +3011,13 @@ function _wireTvAfvikling(container) {
         }
       },
       onEnd: evt => {
+        // Sluppet over en LUKKET gruppe → blokken (eller de markerede) nederst i den gruppe; skærmen tegnes ud fra data.
+        const lukket = _afvTraekSlut(container);
+        if (lukket) {
+          const ids = _afvDragIds || [evt.item.dataset.itemId]; _afvDragIds = null;
+          _afvFlytTilGruppe(ids, lukket);
+          return;
+        }
         const noMove = (evt.from === evt.to && evt.oldIndex === evt.newIndex);
         if (_afvDragIds) {                                   // multi-træk
           const ids = _afvDragIds; _afvDragIds = null;

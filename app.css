@@ -1574,6 +1574,12 @@
     .afv-grp-collapse { background: none; border: none; color: #bbb; font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 4px; flex-shrink: 0; }
     .afv-grp-collapse:hover { color: #fff; }
     .afv-item-list { display: flex; flex-direction: column; gap: 12px; min-height: 36px; }
+    /* Træk en blok hen over en LUKKET gruppe: gruppen markeres (stiplet ramme) — slip = blokken lægges nederst i gruppen,
+       som forbliver lukket (_afvLukketMaal i app-grafik.js). */
+    .afv-grp.collapsed.afv-drop-maal { outline: 2px dashed #3b82f6; outline-offset: -2px; background: #16233a; }
+    /* … imens er SortableJS' pladsholder (den svage række, hvor blokken ellers ville lande) usynlig — den beholder sin
+       plads, så intet rykker sig. */
+    .afv-lukket-aktiv .afv-drag-ghost { visibility: hidden; }
     .afv-drag-handle { color: #555; font-size: 18px; user-select: none; flex-shrink: 0; cursor: grab; padding: 0 4px; }
     .afv-drag-handle:active { cursor: grabbing; }
 
